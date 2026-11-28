@@ -611,9 +611,9 @@
         statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>출근 전</span>`;
       }
 
-      // 1) 출근 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
+      // 1) 출근 버튼 (클릭 후에도 처음의 블루 색상 그대로 유지)
       if (rec?.clockInTime) {
-        btnIn.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
+        btnIn.className = 'punch-card btn-in-default h-28 rounded-2xl flex flex-col items-center justify-center px-3 ring-4 ring-sky-200';
         subIn.textContent = rec.clockInTime;
         subIn.classList.remove('hidden');
       } else {
