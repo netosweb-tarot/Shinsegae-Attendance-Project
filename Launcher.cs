@@ -16,8 +16,8 @@ namespace ShinsegaeAttendanceLauncher
             // 1. 윈도우 시작 시 자동 실행 등록 (현재 실행 파일 경로를 HKCU\...\Run에 자동 등록)
             RegisterStartup();
 
-            // 2. 접속 대상 URL 확인 (어플 실행 시 ?mode=app 파라미터로 공란 초기 설정 모드 진입)
-            string targetUrl = "https://shinsegae-attendance-project.vercel.app/?mode=app";
+            // 2. 접속 대상 URL 확인
+            string targetUrl = "https://shinsegae-attendance-project.vercel.app";
             string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server_url.txt");
             if (File.Exists(configPath))
             {

@@ -1,1 +1,1 @@
-https://shinsegae-attendance-project.vercel.app/?mode=app
+https://shinsegae-attendance-project.vercel.app
