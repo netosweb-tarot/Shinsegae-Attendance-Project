@@ -260,7 +260,6 @@
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-24">상담사ID</th>
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">상담사명</th>
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-24">일</th>
-                <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-24">일</th>
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">출근시간</th>
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">퇴근시간</th>
                 <th colspan="3" class="border-r border-b border-slate-200 py-1.5 px-2 bg-sky-50/50 text-sky-900">식사시간</th>
@@ -541,13 +540,31 @@
           ? employees
           : employees.filter((e) => e.empId === selectedFilterEmpId);
 
+      // 가장 최근 날짜부터 내림차순 정렬 (예: 2026-11-28 -> 2026-11-27 -> ...)
+      const descDates = [...statsDates].sort((a, b) => b.localeCompare(a));
+      const isMultiDay = descDates.length > 1;
+
+      // PDF 참고 양식: 상담사별 블록으로 나누고, 각 상담사 블록 안에서 최근 날짜순으로 배열
       const rows = [];
-      for (const d of statsDates) {
-        const dayMap = statsRecordsByDate[d] || {};
-        for (const emp of targetEmps) {
+      let empBlockCount = 0;
+
+      for (const emp of targetEmps) {
+        const empRows = [];
+
+        for (const d of descDates) {
+          const dayMap = statsRecordsByDate[d] || {};
           const rec = dayMap[emp.empId];
           const meals = Array.isArray(rec?.meals) ? rec.meals : [];
           const rests = Array.isArray(rec?.rests) ? rec.rests : [];
+          const hasRecord = Boolean(
+            rec && (rec.clockInTime || rec.clockOutTime || meals.length > 0 || rests.length > 0)
+          );
+
+          // 여러 날짜 기간 검색 시 기록이 없는 빈 날짜는 생략하되, 해당 상담사의 기간 내 기록이 전혀 없으면 최신일 1행은 표시
+          if (isMultiDay && !hasRecord) {
+            continue;
+          }
+
           const maxLines = Math.max(1, meals.length, rests.length);
 
           for (let i = 0; i < maxLines; i++) {
@@ -576,9 +593,8 @@
             const mStatus = meal ? evalMeal(meal) : '';
             const rStatus = rest ? evalRest(rest) : '';
 
-            const hasRecord = Boolean(rec && (rec.clockInTime || rec.clockOutTime || meals.length > 0 || rests.length > 0));
-
-            rows.push({
+            empRows.push({
+              isSeparator: false,
               isFirst: first,
               hasRecord,
               targetDate: d,
@@ -586,8 +602,7 @@
               rawEmpName: emp.name,
               empId: first ? emp.empId : '',
               empName: first ? emp.name : '',
-              inDate: first ? rec?.clockInDate || d : '',
-              outDate: first ? rec?.clockOutDate || d : '',
+              workDate: first ? rec?.clockInDate || d : '',
               inTime: first ? rec?.clockInTime || '' : '',
               outTime: first ? rec?.clockOutTime || '' : '',
               inStatus,
@@ -604,18 +619,58 @@
             });
           }
         }
+
+        // 여러 날짜 조회인데 해당 상담사의 출근 기록이 한 건도 없을 때는 최신 날짜 기준 빈 1행 표시
+        if (empRows.length === 0 && descDates.length > 0) {
+          const latestD = descDates[0];
+          empRows.push({
+            isSeparator: false,
+            isFirst: true,
+            hasRecord: false,
+            targetDate: latestD,
+            rawEmpId: emp.empId,
+            rawEmpName: emp.name,
+            empId: emp.empId,
+            empName: emp.name,
+            workDate: latestD,
+            inTime: '',
+            outTime: '',
+            inStatus: '',
+            outStatus: '',
+            mStart: '',
+            mEnd: '',
+            mDur: '',
+            mStatus: '',
+            rStart: '',
+            rEnd: '',
+            rDur: '',
+            rGap: '',
+            rStatus: '',
+          });
+        }
+
+        if (empRows.length > 0) {
+          // PDF처럼 이전 상담사 블록과 다음 상담사 블록 사이에 구분 여백 행 삽입
+          if (empBlockCount > 0) {
+            rows.push({ isSeparator: true });
+          }
+          rows.push(...empRows);
+          empBlockCount++;
+        }
       }
 
       currentTableRows = rows;
       const tbody = document.getElementById('statsTableBody');
       tbody.innerHTML = rows
-        .map(
-          (r) => `
+        .map((r) => {
+          if (r.isSeparator) {
+            return `<tr class="h-3.5 bg-slate-100/90 border-y-2 border-slate-300"><td colspan="13"></td></tr>`;
+          }
+          return `
         <tr class="h-8 hover:bg-slate-50/80 transition-colors">
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
-          <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.inDate}</td>
-          <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.outDate}</td>
+          <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.workDate}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.inStatus)}">${r.inTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.outStatus)}">${r.outTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
@@ -633,8 +688,8 @@
             }
           </td>
         </tr>
-      `
-        )
+      `;
+        })
         .join('');
     }
 
@@ -654,20 +709,20 @@
         views: [{ showGridLines: true }],
       });
 
+      // A ~ L열 (12개 칼럼: 일 칼럼 1개로 통합)
       sheet.columns = [
-        { key: 'c1', width: 14 },
-        { key: 'c2', width: 12 },
-        { key: 'c3', width: 13 },
-        { key: 'c4', width: 13 },
-        { key: 'c5', width: 12 },
-        { key: 'c6', width: 12 },
-        { key: 'c7', width: 12 },
-        { key: 'c8', width: 12 },
-        { key: 'c9', width: 10 },
-        { key: 'c10', width: 12 },
-        { key: 'c11', width: 12 },
-        { key: 'c12', width: 10 },
-        { key: 'c13', width: 14 },
+        { key: 'c1', width: 14 }, // A: 상담사ID
+        { key: 'c2', width: 12 }, // B: 상담사명
+        { key: 'c3', width: 13 }, // C: 일
+        { key: 'c4', width: 12 }, // D: 출근시간
+        { key: 'c5', width: 12 }, // E: 퇴근시간
+        { key: 'c6', width: 12 }, // F: 식사 시작
+        { key: 'c7', width: 12 }, // G: 식사 끝
+        { key: 'c8', width: 10 }, // H: 식사 시간
+        { key: 'c9', width: 12 }, // I: 휴게 시작
+        { key: 'c10', width: 12 }, // J: 휴게 끝
+        { key: 'c11', width: 10 }, // K: 휴게 시간
+        { key: 'c12', width: 14 }, // L: 휴게간격
       ];
 
       const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
@@ -684,7 +739,7 @@
         right: { style: 'thin', color: { argb: 'FF94A3B8' } },
       };
 
-      sheet.mergeCells('A1:M1');
+      sheet.mergeCells('A1:L1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = '근태 관리 통계';
       titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
@@ -693,7 +748,7 @@
 
       sheet.getRow(2).height = 10;
 
-      sheet.mergeCells('A3:M3');
+      sheet.mergeCells('A3:L3');
       const deptCell = sheet.getCell('A3');
       deptCell.value = '구분 : 신세계 주차 통합 센터';
       deptCell.font = { ...baseFont, size: 10, bold: false };
@@ -706,7 +761,7 @@
       periodCell.font = { ...baseFont, size: 10, bold: false };
       periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
 
-      sheet.mergeCells('E4:M4');
+      sheet.mergeCells('E4:L4');
       const workerCell = sheet.getCell('E4');
       workerCell.value = workerText;
       workerCell.font = { ...baseFont, size: 10, bold: false };
@@ -724,7 +779,6 @@
         '상담사ID',
         '상담사명',
         '일',
-        '일',
         '출근시간',
         '퇴근시간',
         '식사시간',
@@ -735,20 +789,19 @@
         '',
         '',
       ];
-      hRow2.values = ['', '', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격'];
+      hRow2.values = ['', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격'];
 
       sheet.mergeCells('A6:A7');
       sheet.mergeCells('B6:B7');
       sheet.mergeCells('C6:C7');
       sheet.mergeCells('D6:D7');
       sheet.mergeCells('E6:E7');
-      sheet.mergeCells('F6:F7');
-      sheet.mergeCells('G6:I6');
-      sheet.mergeCells('J6:M6');
+      sheet.mergeCells('F6:H6');
+      sheet.mergeCells('I6:L6');
 
       for (let r = 6; r <= 7; r++) {
         const row = sheet.getRow(r);
-        for (let c = 1; c <= 13; c++) {
+        for (let c = 1; c <= 12; c++) {
           const cell = row.getCell(c);
           cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
           cell.fill = {
@@ -782,12 +835,18 @@
       currentTableRows.forEach((r, idx) => {
         const rowIndex = 8 + idx;
         const row = sheet.getRow(rowIndex);
+
+        // 상담사 블록 간 구분 빈 줄 (PDF 양식과 동일하게 블록 분리)
+        if (r.isSeparator) {
+          row.height = 10;
+          return;
+        }
+
         row.height = 22;
         row.values = [
           r.empId || '',
           r.empName || '',
-          r.inDate || '',
-          r.outDate || '',
+          r.workDate || '',
           r.inTime || '',
           r.outTime || '',
           r.mStart || '',
@@ -799,21 +858,21 @@
           r.rGap || '',
         ];
 
-        for (let c = 1; c <= 13; c++) {
+        for (let c = 1; c <= 12; c++) {
           const cell = row.getCell(c);
           cell.font = { ...baseFont };
           cell.alignment = { vertical: 'middle', horizontal: 'center' };
           cell.border = thinBorder;
         }
 
-        applyStatusStyle(row.getCell(5), r.inStatus);
-        applyStatusStyle(row.getCell(6), r.outStatus);
+        applyStatusStyle(row.getCell(4), r.inStatus);
+        applyStatusStyle(row.getCell(5), r.outStatus);
+        applyStatusStyle(row.getCell(6), r.mStatus);
         applyStatusStyle(row.getCell(7), r.mStatus);
         applyStatusStyle(row.getCell(8), r.mStatus);
-        applyStatusStyle(row.getCell(9), r.mStatus);
+        applyStatusStyle(row.getCell(9), r.rStatus);
         applyStatusStyle(row.getCell(10), r.rStatus);
         applyStatusStyle(row.getCell(11), r.rStatus);
-        applyStatusStyle(row.getCell(12), r.rStatus);
       });
 
       const buffer = await workbook.xlsx.writeBuffer();
