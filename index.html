@@ -36,6 +36,14 @@
     .punch-card:active:not(:disabled) {
       transform: translateY(-1px);
     }
+    /* 4개 버튼 공통 클릭(활성/완료) 색상: 눈에 확 띄는 비비드 크림슨/로즈 레드 통일 */
+    .btn-active-unified {
+      background: linear-gradient(145deg, #ff2e63 0%, #e11d48 55%, #be123c 100%) !important;
+      border: 2px solid #fda4af !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.28), 0 12px 26px -4px rgba(225, 29, 72, 0.55) !important;
+    }
+
     /* 1. 출근 버튼 (스카이/로얄 블루) */
     .btn-in-default {
       background: linear-gradient(145deg, #38bdf8 0%, #0284c7 100%);
@@ -45,12 +53,6 @@
     }
     .btn-in-default:hover:not(:disabled) {
       background: linear-gradient(145deg, #0ea5e9 0%, #0369a1 100%);
-    }
-    .btn-active-in {
-      background: linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%);
-      border: 1px solid #1e40af;
-      color: #ffffff;
-      box-shadow: 0 10px 25px -6px rgba(37, 99, 235, 0.48);
     }
 
     /* 2. 퇴근 버튼 (인디고/퍼플) */
@@ -63,11 +65,6 @@
     .btn-out-default:hover:not(:disabled) {
       background: linear-gradient(145deg, #6366f1 0%, #4338ca 100%);
     }
-    .btn-active-out {
-      background: linear-gradient(145deg, #64748b 0%, #475569 100%);
-      border: 1px solid #334155;
-      color: #ffffff;
-    }
 
     /* 3. 휴식 버튼 (앰버/오렌지) */
     .btn-rest-default {
@@ -79,12 +76,6 @@
     .btn-rest-default:hover:not(:disabled) {
       background: linear-gradient(145deg, #f59e0b 0%, #c2410c 100%);
     }
-    .btn-active-rest {
-      background: linear-gradient(145deg, #f97316 0%, #c2410c 100%);
-      border: 1px solid #9a3412;
-      color: #ffffff;
-      box-shadow: 0 10px 25px -6px rgba(234, 88, 12, 0.52);
-    }
 
     /* 4. 식사 버튼 (에메랄드/민트 그린) */
     .btn-meal-default {
@@ -95,12 +86,6 @@
     }
     .btn-meal-default:hover:not(:disabled) {
       background: linear-gradient(145deg, #10b981 0%, #047857 100%);
-    }
-    .btn-active-meal {
-      background: linear-gradient(145deg, #10b981 0%, #047857 100%);
-      border: 1px solid #065f46;
-      color: #ffffff;
-      box-shadow: 0 10px 25px -6px rgba(16, 185, 129, 0.52);
     }
     @keyframes pulse-ring {
       0% { transform: scale(0.95); opacity: 0.9; }
@@ -626,9 +611,9 @@
         statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>출근 전</span>`;
       }
 
-      // 1) 출근 버튼 (스카이/로얄 블루)
+      // 1) 출근 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
       if (rec?.clockInTime) {
-        btnIn.className = 'punch-card btn-active-in h-28 rounded-2xl flex flex-col items-center justify-center px-3';
+        btnIn.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         subIn.textContent = rec.clockInTime;
         subIn.classList.remove('hidden');
       } else {
@@ -636,9 +621,9 @@
         subIn.classList.add('hidden');
       }
 
-      // 2) 퇴근 버튼 (인디고/바이올렛 -> 완료 시 슬레이트)
+      // 2) 퇴근 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
       if (rec?.clockOutTime) {
-        btnOut.className = 'punch-card btn-active-out h-28 rounded-2xl flex flex-col items-center justify-center px-3';
+        btnOut.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         document.getElementById('lblClockOut').textContent = '퇴근완료';
         subOut.textContent = `${rec.clockOutTime} (취소클릭)`;
         subOut.classList.remove('hidden');
@@ -648,9 +633,9 @@
         subOut.classList.add('hidden');
       }
 
-      // 3) 휴식 버튼 (앰버/오렌지)
+      // 3) 휴식 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
       if (activeRest) {
-        btnRest.className = 'punch-card btn-active-rest h-28 rounded-2xl flex flex-col items-center justify-center px-3 ring-4 ring-amber-200';
+        btnRest.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         lblRest.textContent = '휴식중';
         const s = timeToSec(activeRest.startTime);
         const c = timeToSec(currentTimeStr);
@@ -668,9 +653,9 @@
         }
       }
 
-      // 4) 식사 버튼 (에메랄드/민트 -> 완료 시 슬레이트)
+      // 4) 식사 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
       if (activeMeal) {
-        btnMeal.className = 'punch-card btn-active-meal h-28 rounded-2xl flex flex-col items-center justify-center px-3 ring-4 ring-emerald-200';
+        btnMeal.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         lblMeal.textContent = '식사중';
         const s = timeToSec(activeMeal.startTime);
         const c = timeToSec(currentTimeStr);
@@ -679,7 +664,7 @@
         subMeal.classList.remove('hidden');
       } else if (rec?.meals?.length > 0) {
         const lastMeal = rec.meals[0];
-        btnMeal.className = 'punch-card btn-active-out h-28 rounded-2xl flex flex-col items-center justify-center px-3';
+        btnMeal.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         lblMeal.textContent = '식사완료';
         subMeal.textContent = `${lastMeal.durationMin}분 (취소클릭)`;
         subMeal.classList.remove('hidden');
