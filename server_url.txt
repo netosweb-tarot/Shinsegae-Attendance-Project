@@ -1,1 +1,0 @@
-https://shinsegae-attendance-project.vercel.app/?app=ssg_desktop_v1

@@ -1,9 +1,5 @@
 {
   "name": "shinsegae-parking-attendance",
   "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "start": "node dev-server.js",
-    "dev": "node dev-server.js"
-  }
+  "type": "module"
 }

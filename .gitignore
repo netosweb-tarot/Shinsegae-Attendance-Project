@@ -4,3 +4,4 @@ data/
 .env.local
 *.pptx
 *.xlsx
+*.exe
