@@ -654,7 +654,7 @@
         }
       }
 
-      // 4) 식사 버튼 (클릭 시 눈에 확 띄는 통일 색상 적용)
+      // 4) 식사 버튼 (진행 중일 때만 눈에 띄는 통일 색상, 완료 후에는 기존 에메랄드 그린 색상 유지)
       if (activeMeal) {
         btnMeal.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
         lblMeal.textContent = '식사중';
@@ -665,7 +665,7 @@
         subMeal.classList.remove('hidden');
       } else if (rec?.meals?.length > 0) {
         const lastMeal = rec.meals[0];
-        btnMeal.className = 'punch-card btn-active-unified h-28 rounded-2xl flex flex-col items-center justify-center px-3';
+        btnMeal.className = 'punch-card btn-meal-default h-28 rounded-2xl flex flex-col items-center justify-center px-3 ring-4 ring-emerald-200';
         lblMeal.textContent = '식사완료';
         subMeal.textContent = `${lastMeal.durationMin}분 (취소클릭)`;
         subMeal.classList.remove('hidden');
