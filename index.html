@@ -160,18 +160,29 @@
             </div>
           </div>
 
-          <button
-            id="btnOpenSettings"
-            type="button"
-            onclick="openSettingsModal()"
-            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span id="lblSettingsBtn">초기 설정</span>
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <!-- 자리번호 바로 선택 다운리스트 -->
+            <select
+              id="quickSeatSelect"
+              onchange="onQuickSeatSelect(this.value)"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold transition-all shadow-2xs focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+            >
+              <option value="">자리번호 선택</option>
+            </select>
+
+            <button
+              id="btnOpenSettings"
+              type="button"
+              onclick="openSettingsModal()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span id="lblSettingsBtn">초기 설정</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -434,6 +445,39 @@
       const cur = getCurrentEmployee();
       const infoEl = document.getElementById('empInfoText');
       const btnSettings = document.getElementById('btnOpenSettings');
+      const quickSelect = document.getElementById('quickSeatSelect');
+
+      // 상단 자리번호 다운리스트 옵션 렌더링
+      if (quickSelect) {
+        const sortedEmps = [...employees].sort((a, b) =>
+          String(a.seatNo).localeCompare(String(b.seatNo), 'ko', { numeric: true })
+        );
+        quickSelect.innerHTML =
+          `<option value="">자리번호 선택</option>` +
+          sortedEmps
+            .map((emp) => {
+              const isDisabled = !isMonitorMode && emp.lockToken && (!cur || cur.seatNo !== emp.seatNo);
+              const label = isMonitorMode
+                ? `${emp.seatNo}번 (${emp.name})`
+                : `${emp.seatNo}번${emp.lockToken && (!cur || cur.seatNo !== emp.seatNo) ? ' (설정됨)' : ''}`;
+              return `<option value="${emp.seatNo}" ${isDisabled ? 'disabled' : ''} ${
+                cur && String(cur.seatNo) === String(emp.seatNo) ? 'selected' : ''
+              }>${label}</option>`;
+            })
+            .join('');
+
+        // 일반 상담사 어플에서 이미 자리가 고정된 경우 다운리스트 비활성화(잠금), 모니터링 모드는 항상 활성화
+        if (cur && !isMonitorMode) {
+          quickSelect.disabled = true;
+          quickSelect.className =
+            'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 border border-slate-200 text-xs font-bold cursor-not-allowed';
+        } else {
+          quickSelect.disabled = false;
+          quickSelect.className =
+            'px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold transition-all shadow-2xs focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer';
+        }
+      }
+
       if (cur) {
         const shiftHours = cur.shiftType === '오전' ? '10:00~19:00' : '13:00~22:00';
         infoEl.innerHTML = `
@@ -444,21 +488,45 @@
         `;
         if (btnSettings) {
           if (isMonitorMode) {
-            // 모니터링 모드에서는 언제든 다른 자리로 변경할 수 있도록 [⚙️ 자리 변경] 버튼 활성 유지
             btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
             btnSettings.innerHTML = `<span>⚙️ 자리 변경</span>`;
           } else {
-            // 일반 상담사 어플에서는 설정 완료 후 잠금 배지로 표시하여 변경 불가 처리
             btnSettings.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed shrink-0';
             btnSettings.innerHTML = `<span>🔒 자리 고정됨</span>`;
           }
         }
       } else {
-        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [초기 설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
+        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측에서 자리번호를 선택해 주세요</span>`;
         if (btnSettings) {
           btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
           btnSettings.innerHTML = `<span>⚙️ 초기 설정</span>`;
         }
+      }
+    }
+
+    // 상단 자리번호 다운리스트에서 바로 선택했을 때의 처리
+    function onQuickSeatSelect(selectedSeat) {
+      const trimmed = String(selectedSeat || '').trim();
+      if (!trimmed) return;
+      const foundEmp = employees.find((e) => String(e.seatNo) === trimmed);
+      if (!foundEmp) return;
+
+      // 모니터링 모드에서는 클릭 즉시 해당 자리로 화면 전환
+      if (isMonitorMode) {
+        seatParam = trimmed;
+        localStorage.setItem('ssg_monitor_seat', trimmed);
+        renderEmpHeaderInfo();
+        renderPunchButtons();
+        showToast(`모니터링 자리가 [${trimmed}번 - ${foundEmp.name}] 상담사로 전환되었습니다.`);
+        return;
+      }
+
+      // 일반 상담사 어플에서 미설정 상태일 때 다운리스트로 선택한 경우: 설정 모달에 해당 자리를 자동 채워서 열기
+      openSettingsModal();
+      const modalSelect = document.getElementById('setSeatNo');
+      if (modalSelect) {
+        modalSelect.value = trimmed;
+        onSeatInputChanged(trimmed);
       }
     }
 
