@@ -258,49 +258,11 @@ async function verifyAdminPin(pin) {
   return savedHash === hashPassword(pin);
 }
 
-// Seed sample attendance record on 2026-11-28 if completely empty so user can test immediately
 async function getDailyData(dateStr) {
   const key = `ssg_att:daily:${dateStr}`;
   let daily = await kvGet(key);
   if (!daily) {
-    if (dateStr === '2026-11-28') {
-      // Seed example from PPTX slide 2 for 2026-11-28 so initial search shows exact slide 2 example
-      daily = {
-        '25120101': {
-          empId: '25120101',
-          workDate: '2026-11-28',
-          clockInDate: '2026-11-28',
-          clockInTime: '09:39:48',
-          clockOutDate: '2026-11-28',
-          clockOutTime: '19:01:10',
-          meals: [
-            {
-              id: 'meal_seed_1',
-              startTime: '13:00:00',
-              endTime: '14:00:00',
-              durationMin: 60,
-            },
-          ],
-          rests: [
-            {
-              id: 'rest_seed_1',
-              startTime: '11:10:00',
-              endTime: '11:21:00',
-              durationMin: 11,
-            },
-            {
-              id: 'rest_seed_2',
-              startTime: '12:15:00',
-              endTime: '12:24:00',
-              durationMin: 9,
-            },
-          ],
-        },
-      };
-      await kvSet(key, daily);
-    } else {
-      daily = {};
-    }
+    daily = {};
   }
   return daily;
 }
