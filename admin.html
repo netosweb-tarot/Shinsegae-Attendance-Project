@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/favicon.png?v=4" />
   <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=4" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     body {
       font-family: 'Malgun Gothic', '맑은 고딕', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -105,7 +106,7 @@
         </div>
 
         <button type="button" onclick="downloadExcel()" class="px-4 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm">
-          엑셀 다운로드 (.xls)
+          엑셀 다운로드 (.xlsx)
         </button>
       </div>
 
@@ -516,82 +517,202 @@
         .join('');
     }
 
-    function downloadExcel() {
+    async function downloadExcel() {
       const sDate = document.getElementById('startDateInput').value || todayDate;
       const eDate = document.getElementById('endDateInput').value || sDate;
       const periodText = document.getElementById('statPeriodText').textContent;
       const workerText = document.getElementById('statWorkerText').textContent;
 
-      const styleFor = (st) => {
-        if (st === 'blue') return 'background-color:#CFE2F3; color:#073763; font-weight:bold;';
-        if (st === 'red') return 'background-color:#F4CCCC; color:#990000; font-weight:bold;';
-        return '';
+      if (typeof ExcelJS === 'undefined') {
+        showToast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.', true);
+        return;
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('근태 관리 통계', {
+        views: [{ showGridLines: true }],
+      });
+
+      // 열 너비 설정 (A ~ M열, 13개 칼럼)
+      sheet.columns = [
+        { key: 'c1', width: 14 }, // A: 상담사ID
+        { key: 'c2', width: 12 }, // B: 상담사명
+        { key: 'c3', width: 13 }, // C: 일(출근)
+        { key: 'c4', width: 13 }, // D: 일(퇴근)
+        { key: 'c5', width: 12 }, // E: 출근시간
+        { key: 'c6', width: 12 }, // F: 퇴근시간
+        { key: 'c7', width: 12 }, // G: 식사 시작
+        { key: 'c8', width: 12 }, // H: 식사 끝
+        { key: 'c9', width: 10 }, // I: 식사 시간
+        { key: 'c10', width: 12 }, // J: 휴게 시작
+        { key: 'c11', width: 12 }, // K: 휴게 끝
+        { key: 'c12', width: 10 }, // L: 휴게 시간
+        { key: 'c13', width: 14 }, // M: 휴게간격
+      ];
+
+      const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
+      const thinBorder = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      };
+      const headerBorder = {
+        top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        right: { style: 'thin', color: { argb: 'FF94A3B8' } },
       };
 
-      const trs = currentTableRows
-        .map(
-          (r) => `
-        <tr>
-          <td style="border:1px solid #888; text-align:center; mso-number-format:'\\@';">${r.empId}</td>
-          <td style="border:1px solid #888; text-align:center;">${r.empName}</td>
-          <td style="border:1px solid #888; text-align:center;">${r.inDate}</td>
-          <td style="border:1px solid #888; text-align:center;">${r.outDate}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.inStatus)}">${r.inTime}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.outStatus)}">${r.outTime}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mStart}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mEnd}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mDur}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rStart}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rEnd}</td>
-          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rDur}</td>
-          <td style="border:1px solid #888; text-align:center; font-weight:bold;">${r.rGap || ''}</td>
-        </tr>`
-        )
-        .join('');
+      // 1행: 제목 (유일하게 큰 제목만 강조)
+      sheet.mergeCells('A1:M1');
+      const titleCell = sheet.getCell('A1');
+      titleCell.value = '근태 관리 통계';
+      titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
+      titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      sheet.getRow(1).height = 32;
 
-      const html = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="UTF-8"></head>
-        <body>
-          <table style="border-collapse:collapse; font-family:'맑은 고딕',sans-serif; font-size:11pt;">
-            <tr><td colspan="13" style="font-size:16pt; font-weight:bold; text-align:center; height:36px;">근태 관리 통계</td></tr>
-            <tr><td colspan="13"></td></tr>
-            <tr><td colspan="13" style="font-weight:bold;">구분 : 신세계 주차 통합 센터</td></tr>
-            <tr>
-              <td colspan="3" style="font-weight:bold;">${periodText}</td>
-              <td colspan="10" style="font-weight:bold;">${workerText}</td>
-            </tr>
-            <tr><td colspan="13"></td></tr>
-            <tr style="background-color:#D9E1F2; font-weight:bold; text-align:center;">
-              <td rowspan="2" style="border:1px solid #555;">상담사ID</td>
-              <td rowspan="2" style="border:1px solid #555;">상담사명</td>
-              <td rowspan="2" style="border:1px solid #555;">일</td>
-              <td rowspan="2" style="border:1px solid #555;">일</td>
-              <td rowspan="2" style="border:1px solid #555;">출근시간</td>
-              <td rowspan="2" style="border:1px solid #555;">퇴근시간</td>
-              <td colspan="3" style="border:1px solid #555;">식사시간</td>
-              <td colspan="4" style="border:1px solid #555;">휴계시간</td>
-            </tr>
-            <tr style="background-color:#D9E1F2; font-weight:bold; text-align:center;">
-              <td style="border:1px solid #555;">시작</td>
-              <td style="border:1px solid #555;">끝</td>
-              <td style="border:1px solid #555;">시간</td>
-              <td style="border:1px solid #555;">시작</td>
-              <td style="border:1px solid #555;">끝</td>
-              <td style="border:1px solid #555;">시간</td>
-              <td style="border:1px solid #555;">휴게간격</td>
-            </tr>
-            ${trs}
-          </table>
-        </body>
-        </html>
-      `;
+      // 2행: 빈 줄
+      sheet.getRow(2).height = 10;
 
-      const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      // 3행: 구분 (볼드 없이 깔끔한 일반체)
+      sheet.mergeCells('A3:M3');
+      const deptCell = sheet.getCell('A3');
+      deptCell.value = '구분 : 신세계 주차 통합 센터';
+      deptCell.font = { ...baseFont, size: 10, bold: false };
+      deptCell.alignment = { vertical: 'middle', horizontal: 'left' };
+      sheet.getRow(3).height = 20;
+
+      // 4행: 기간 및 작업자 (볼드 없이 깔끔한 일반체)
+      sheet.mergeCells('A4:D4');
+      const periodCell = sheet.getCell('A4');
+      periodCell.value = periodText;
+      periodCell.font = { ...baseFont, size: 10, bold: false };
+      periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+      sheet.mergeCells('E4:M4');
+      const workerCell = sheet.getCell('E4');
+      workerCell.value = workerText;
+      workerCell.font = { ...baseFont, size: 10, bold: false };
+      workerCell.alignment = { vertical: 'middle', horizontal: 'left' };
+      sheet.getRow(4).height = 20;
+
+      // 5행: 여백
+      sheet.getRow(5).height = 10;
+
+      // 6~7행: 표 헤더 (A~M열까지만 정확하게 배경색 및 테두리 적용)
+      const hRow1 = sheet.getRow(6);
+      const hRow2 = sheet.getRow(7);
+      hRow1.height = 22;
+      hRow2.height = 22;
+
+      hRow1.values = [
+        '상담사ID',
+        '상담사명',
+        '일',
+        '일',
+        '출근시간',
+        '퇴근시간',
+        '식사시간',
+        '',
+        '',
+        '휴계시간',
+        '',
+        '',
+        '',
+      ];
+      hRow2.values = ['', '', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격'];
+
+      sheet.mergeCells('A6:A7');
+      sheet.mergeCells('B6:B7');
+      sheet.mergeCells('C6:C7');
+      sheet.mergeCells('D6:D7');
+      sheet.mergeCells('E6:E7');
+      sheet.mergeCells('F6:F7');
+      sheet.mergeCells('G6:I6');
+      sheet.mergeCells('J6:M6');
+
+      for (let r = 6; r <= 7; r++) {
+        const row = sheet.getRow(r);
+        for (let c = 1; c <= 13; c++) {
+          const cell = row.getCell(c);
+          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFE2E8F0' },
+          };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          cell.border = headerBorder;
+        }
+      }
+
+      // 8행~: 데이터 행 (일반 데이터 및 청색 정상 셀은 볼드 없이 Regular, 위반/초과 적색 셀만 볼드로 강조)
+      const applyStatusStyle = (cell, status) => {
+        if (status === 'blue') {
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFE0F2FE' }, // 은은하고 깔끔한 청색 배경
+          };
+          cell.font = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF0369A1' } };
+        } else if (status === 'red') {
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFFEE2E2' }, // 선명한 연적색 배경
+          };
+          // 위반/시간초과 항목만 강조(bold)
+          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        }
+      };
+
+      currentTableRows.forEach((r, idx) => {
+        const rowIndex = 8 + idx;
+        const row = sheet.getRow(rowIndex);
+        row.height = 22;
+        row.values = [
+          r.empId || '',
+          r.empName || '',
+          r.inDate || '',
+          r.outDate || '',
+          r.inTime || '',
+          r.outTime || '',
+          r.mStart || '',
+          r.mEnd || '',
+          r.mDur || '',
+          r.rStart || '',
+          r.rEnd || '',
+          r.rDur || '',
+          r.rGap || '',
+        ];
+
+        for (let c = 1; c <= 13; c++) {
+          const cell = row.getCell(c);
+          cell.font = { ...baseFont };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          cell.border = thinBorder;
+        }
+
+        // 상태별 색상 적용 (청색=일반체, 적색=굵게 강조)
+        applyStatusStyle(row.getCell(5), r.inStatus);
+        applyStatusStyle(row.getCell(6), r.outStatus);
+        applyStatusStyle(row.getCell(7), r.mStatus);
+        applyStatusStyle(row.getCell(8), r.mStatus);
+        applyStatusStyle(row.getCell(9), r.mStatus);
+        applyStatusStyle(row.getCell(10), r.rStatus);
+        applyStatusStyle(row.getCell(11), r.rStatus);
+        applyStatusStyle(row.getCell(12), r.rStatus);
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `신세계_주차통합센터_근태관리_${sDate}_${eDate}.xls`;
+      a.download = `신세계_주차통합센터_근태관리_${sDate}_${eDate}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
