@@ -337,10 +337,11 @@
     let currentTimeStr = '00:00:00';
     let serverTimeOffsetMs = 0;
     let dailyMap = {};
+    // 사용자가 직접 [설정 저장하기]를 완료하기 전까지는 무조건 공란('')으로 시작
     let seatParam =
       new URLSearchParams(window.location.search).get('seat') ||
-      localStorage.getItem('ssg_saved_seat') ||
-      '2005';
+      localStorage.getItem('ssg_configured_seat_v2') ||
+      '';
     let isPunching = false;
     let isSummaryCollapsed = localStorage.getItem('ssg_summary_collapsed') === 'true';
 
@@ -386,8 +387,8 @@
     setInterval(updateClock, 1000);
 
     function getCurrentEmployee() {
-      if (!employees || employees.length === 0) return null;
-      return employees.find((e) => String(e.seatNo) === String(seatParam)) || employees[0];
+      if (!seatParam || !employees || employees.length === 0) return null;
+      return employees.find((e) => String(e.seatNo) === String(seatParam)) || null;
     }
 
     function renderEmpHeaderInfo() {
@@ -402,7 +403,7 @@
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
         `;
       } else {
-        infoEl.textContent = '우측 [설정]에서 자리번호와 이름을 등록해 주세요';
+        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
       }
     }
 
@@ -453,7 +454,10 @@
       const activeMeal = rec?.meals?.find((m) => !m.endTime);
 
       // 상단 실시간 근무 상태 배지 업데이트 (밝은 테마용)
-      if (rec?.clockOutTime) {
+      if (!cur) {
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold text-xs border border-slate-200';
+        statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-300"></span><span>미설정</span>`;
+      } else if (rec?.clockOutTime) {
         statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/80 text-slate-700 font-bold text-xs border border-slate-300';
         statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span><span>퇴근 완료</span>`;
       } else if (activeRest) {
@@ -611,10 +615,10 @@
       }
     }
 
-    // 설정 모달 열기 / 닫기 / 저장
+    // 설정 모달 열기 / 닫기 / 저장 (미설정 상태면 모든 칸 공란으로 표시)
     function openSettingsModal() {
       const cur = getCurrentEmployee();
-      document.getElementById('setSeatNo').value = cur ? cur.seatNo : seatParam;
+      document.getElementById('setSeatNo').value = cur ? cur.seatNo : '';
       document.getElementById('setEmpName').value = cur ? cur.name : '';
       document.getElementById('setEmpId').value = cur ? cur.empId : '';
       document.getElementById('setShiftType').value = cur ? cur.shiftType : '오전';
@@ -622,6 +626,7 @@
       const modal = document.getElementById('settingsModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      setTimeout(() => document.getElementById('setSeatNo').focus(), 50);
     }
 
     function closeSettingsModal() {
@@ -675,10 +680,7 @@
         }
         employees = data.employees || [];
         seatParam = newSeat;
-        localStorage.setItem('ssg_saved_seat', newSeat);
-        const url = new URL(window.location.href);
-        url.searchParams.set('seat', newSeat);
-        window.history.replaceState({}, '', url.toString());
+        localStorage.setItem('ssg_configured_seat_v2', newSeat);
 
         closeSettingsModal();
         renderEmpHeaderInfo();
@@ -713,10 +715,15 @@
       }
     }
 
-    // 출근 / 퇴근 / 휴식 / 식사 클릭 처리
+    // 출근 / 퇴근 / 휴식 / 식사 클릭 처리 (미설정 시 설정 화면으로 자동 이동)
     async function handlePunch(punchType) {
       const cur = getCurrentEmployee();
-      if (!cur || isPunching) return;
+      if (!cur) {
+        showToast('먼저 자리번호와 상담사 정보를 설정해 주세요.', true);
+        openSettingsModal();
+        return;
+      }
+      if (isPunching) return;
       const rec = dailyMap[cur.empId];
 
       let actualPunchType = punchType;
