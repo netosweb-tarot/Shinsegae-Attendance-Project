@@ -73,12 +73,15 @@
       </div>
 
       <!-- 상단 탭 전환 -->
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button id="tabBtnStats" type="button" onclick="switchTab('stats')" class="px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow">
           근태 관리 통계 (조회 / 엑셀)
         </button>
         <button id="tabBtnEmployees" type="button" onclick="switchTab('employees')" class="px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300">
           상담사 명단 관리
+        </button>
+        <button id="tabBtnMonitor" type="button" onclick="switchTab('monitor')" class="px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300">
+          실시간 자리별 모니터링 (상담사 화면)
         </button>
       </div>
     </div>
@@ -230,6 +233,27 @@
         </div>
       </form>
     </div>
+
+    <!-- 탭 3: 실시간 자리별 모니터링 (상담사 어플 화면 100% 동일 탑재 + 자리 자유 전환) -->
+    <div id="tabMonitor" class="bg-white border border-slate-300 rounded-lg shadow-sm p-4 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-2">
+        <div class="text-xs text-slate-600">
+          💡 아래 화면은 <strong>상담사 어플과 100% 동일한 화면</strong>입니다. 화면 우측의 <strong>[⚙️ 초기 설정 / 자리 변경]</strong> 버튼을 눌러 어느 자리번호든 선택해 실시간 상태를 확인하고 버튼을 조작할 수 있습니다. (상담사 PC의 고정 잠금에는 영향을 주지 않습니다.)
+        </div>
+        <a
+          href="/?monitor=true"
+          target="_blank"
+          class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-2xs shrink-0"
+        >
+          새 탭(독립 창)으로 모니터링 열기 ↗
+        </a>
+      </div>
+      <iframe
+        id="monitorFrame"
+        src="/?monitor=true"
+        class="w-full h-[640px] border border-slate-200 rounded-xl bg-slate-50"
+      ></iframe>
+    </div>
   </div>
 
   <script>
@@ -294,15 +318,22 @@
 
     function switchTab(tab) {
       const isStats = tab === 'stats';
+      const isEmps = tab === 'employees';
+      const isMonitor = tab === 'monitor';
+
       document.getElementById('tabStats').classList.toggle('hidden', !isStats);
-      document.getElementById('tabEmployees').classList.toggle('hidden', isStats);
-      document.getElementById('tabBtnStats').className = isStats
-        ? 'px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow'
-        : 'px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300';
-      document.getElementById('tabBtnEmployees').className = !isStats
-        ? 'px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow'
-        : 'px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300';
-      if (!isStats) renderEmpManageTable();
+      document.getElementById('tabEmployees').classList.toggle('hidden', !isEmps);
+      document.getElementById('tabMonitor').classList.toggle('hidden', !isMonitor);
+
+      const activeClass = 'px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow';
+      const inactiveClass = 'px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300';
+
+      document.getElementById('tabBtnStats').className = isStats ? activeClass : inactiveClass;
+      document.getElementById('tabBtnEmployees').className = isEmps ? activeClass : inactiveClass;
+      document.getElementById('tabBtnMonitor').className = isMonitor ? activeClass : inactiveClass;
+
+      if (isEmps) renderEmpManageTable();
+      if (isStats) fetchStats();
     }
 
     function renderEmpFilterButtons() {

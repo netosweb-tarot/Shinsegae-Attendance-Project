@@ -341,8 +341,13 @@
     let currentTimeStr = '00:00:00';
     let serverTimeOffsetMs = 0;
     let dailyMap = {};
-    // 사용자가 직접 [설정 저장하기]를 완료하고 서버 lockToken과 일치할 때만 활성 상담사로 인정
-    let seatParam = localStorage.getItem('ssg_locked_seat_v3') || '';
+    // 관리자 모니터링 모드(?monitor=true) 여부 확인
+    const urlParams = new URLSearchParams(window.location.search);
+    const isMonitorMode = urlParams.get('monitor') === 'true';
+    // 일반 상담사 어플은 최초 1회 설정 후 lockToken 검증, 모니터링 모드는 잠금 없이 자유롭게 자리 전환 가능
+    let seatParam = isMonitorMode
+      ? (urlParams.get('seat') || localStorage.getItem('ssg_monitor_seat') || '')
+      : (localStorage.getItem('ssg_locked_seat_v3') || '');
     let localLockToken = localStorage.getItem('ssg_lock_token_v3') || '';
     let isPunching = false;
     let isSummaryCollapsed = localStorage.getItem('ssg_summary_collapsed') === 'true';
@@ -389,9 +394,14 @@
     setInterval(updateClock, 1000);
 
     function getCurrentEmployee() {
-      if (!seatParam || !localLockToken || !employees || employees.length === 0) return null;
+      if (!seatParam || !employees || employees.length === 0) return null;
       const found = employees.find((e) => String(e.seatNo) === String(seatParam));
       if (!found) return null;
+      // 관리자 모니터링 모드에서는 잠금 토큰 검증 없이 선택한 자리의 데이터를 바로 표시 및 조작 가능
+      if (isMonitorMode) {
+        return found;
+      }
+      if (!localLockToken) return null;
       // 관리자가 설정 초기화를 눌러서 서버의 lockToken이 비워졌거나 달라졌다면 즉시 로컬 설정도 초기화(공란 복귀)
       if (!found.lockToken || found.lockToken !== localLockToken) {
         seatParam = '';
@@ -415,10 +425,16 @@
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">상담사 <strong class="text-sky-700">${cur.name}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
         `;
-        // 설정이 완료된 후에는 설정 버튼을 숨기거나 잠금 배지로 표시하여 변경 불가 처리
         if (btnSettings) {
-          btnSettings.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed shrink-0';
-          btnSettings.innerHTML = `<span>🔒 자리 고정됨</span>`;
+          if (isMonitorMode) {
+            // 모니터링 모드에서는 언제든 다른 자리로 변경할 수 있도록 [⚙️ 자리 변경] 버튼 활성 유지
+            btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
+            btnSettings.innerHTML = `<span>⚙️ 자리 변경</span>`;
+          } else {
+            // 일반 상담사 어플에서는 설정 완료 후 잠금 배지로 표시하여 변경 불가 처리
+            btnSettings.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed shrink-0';
+            btnSettings.innerHTML = `<span>🔒 자리 고정됨</span>`;
+          }
         }
       } else {
         infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [초기 설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
@@ -637,10 +653,10 @@
       }
     }
 
-    // 설정 모달 열기 / 닫기 / 저장 (이미 설정 완료된 경우 변경 차단)
+    // 설정 모달 열기 / 닫기 / 저장 (일반 상담사 어플은 1회 설정 후 잠금, 모니터링 모드는 언제든 열기 허용)
     function openSettingsModal() {
       const cur = getCurrentEmployee();
-      if (cur) {
+      if (cur && !isMonitorMode) {
         showToast('한 번 설정된 자리 정보는 변경할 수 없습니다. 변경 시 관리자에게 [설정 초기화]를 요청해 주세요.', true);
         return;
       }
@@ -652,15 +668,22 @@
         `<option value="">-- 자리번호를 선택해 주세요 --</option>` +
         sortedEmps
           .map((emp) => {
-            const lockedMark = emp.lockToken ? ' (이미 설정됨)' : '';
-            return `<option value="${emp.seatNo}" ${emp.lockToken ? 'disabled' : ''}>${emp.seatNo}번${lockedMark}</option>`;
+            // 모니터링 모드에서는 이미 설정된 자리도 모두 선택 가능
+            const isDisabled = !isMonitorMode && emp.lockToken;
+            const lockedMark = !isMonitorMode && emp.lockToken ? ' (이미 설정됨)' : ` (${emp.name})`;
+            return `<option value="${emp.seatNo}" ${isDisabled ? 'disabled' : ''}>${emp.seatNo}번${lockedMark}</option>`;
           })
           .join('');
 
-      seatSelect.value = '';
-      document.getElementById('setEmpName').value = '';
-      document.getElementById('setEmpId').value = '';
-      document.getElementById('setShiftType').value = '';
+      if (isMonitorMode && cur) {
+        seatSelect.value = cur.seatNo;
+        onSeatInputChanged(cur.seatNo);
+      } else {
+        seatSelect.value = '';
+        document.getElementById('setEmpName').value = '';
+        document.getElementById('setEmpId').value = '';
+        document.getElementById('setShiftType').value = '';
+      }
 
       const modal = document.getElementById('settingsModal');
       modal.classList.remove('hidden');
@@ -691,7 +714,7 @@
 
     async function saveSeatSettings(e) {
       e.preventDefault();
-      if (getCurrentEmployee()) {
+      if (getCurrentEmployee() && !isMonitorMode) {
         showToast('이미 자리 설정이 고정되어 변경할 수 없습니다.', true);
         closeSettingsModal();
         return;
@@ -704,6 +727,17 @@
 
       if (!newSeat || !newName) {
         showToast('자리번호를 선택해 주세요.', true);
+        return;
+      }
+
+      // 관리자 모니터링 모드에서는 상담사 PC의 lockToken을 건드리지 않고 현재 모니터링 자리만 즉시 전환
+      if (isMonitorMode) {
+        seatParam = newSeat;
+        localStorage.setItem('ssg_monitor_seat', newSeat);
+        closeSettingsModal();
+        renderEmpHeaderInfo();
+        renderPunchButtons();
+        showToast(`모니터링 자리가 [${newSeat}번 - ${newName}] 상담사로 전환되었습니다.`);
         return;
       }
 
@@ -748,7 +782,7 @@
       }
     }
 
-    // 초기 로드
+    // 초기 로드 및 주기적 실시간 동기화 (모니터링 시에도 최신 데이터 자동 반영)
     async function initApp() {
       try {
         const resp = await fetch('/api/attendance', {
@@ -771,6 +805,27 @@
         console.error('Init error:', e);
       }
     }
+
+    // 5초마다 서버의 최신 출퇴근/식사/휴게 상태 동기화
+    setInterval(async () => {
+      if (isPunching) return;
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'init' }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          employees = data.employees || [];
+          dailyMap = data.daily || {};
+          renderEmpHeaderInfo();
+          renderPunchButtons();
+        }
+      } catch {
+        // ignore background sync error
+      }
+    }, 5000);
 
     // 출근 / 퇴근 / 휴식 / 식사 클릭 처리 (미설정 시 설정 화면으로 자동 이동)
     async function handlePunch(punchType) {
