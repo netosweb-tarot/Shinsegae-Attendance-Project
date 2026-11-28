@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>신세계 주차통합센터 근태 관리</title>
-  <link rel="icon" type="image/png" href="/favicon.png?v=3" />
-  <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=3" />
-  <link rel="apple-touch-icon" href="/favicon.png?v=3" />
+  <link rel="icon" type="image/png" href="/favicon.png?v=4" />
+  <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=4" />
+  <link rel="apple-touch-icon" href="/favicon.png?v=4" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -267,16 +267,16 @@
 
       <form onsubmit="saveSeatSettings(event)" class="p-6 space-y-4">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">자리번호</label>
-          <input
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">자리번호 선택</label>
+          <select
             id="setSeatNo"
-            type="text"
             required
-            placeholder="예: 2005"
-            oninput="onSeatInputChanged(this.value)"
-            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
-          <p class="text-[11px] text-slate-400 mt-1">기존 자리(2001~2008) 입력 시 등록된 정보가 자동으로 불러와집니다.</p>
+            onchange="onSeatInputChanged(this.value)"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-sky-700 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+          >
+            <option value="">-- 자리번호를 선택해 주세요 --</option>
+          </select>
+          <p class="text-[11px] text-slate-400 mt-1">자리번호를 선택하면 관리자 페이지에 등록된 상담사 정보가 자동으로 불러와집니다.</p>
         </div>
 
         <div>
@@ -285,8 +285,9 @@
             id="setEmpName"
             type="text"
             required
-            placeholder="예: 홍성진"
-            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            readonly
+            placeholder="자리번호 선택 시 자동 입력됩니다"
+            class="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:outline-none cursor-default"
           />
         </div>
 
@@ -297,19 +298,21 @@
               id="setEmpId"
               type="text"
               required
-              placeholder="예: 25120101"
-              class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+              readonly
+              placeholder="자동 입력"
+              class="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-700 focus:outline-none cursor-default"
             />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1.5">근무분류</label>
-            <select
+            <input
               id="setShiftType"
-              class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
-            >
-              <option value="오전">오전 (10:00~19:00)</option>
-              <option value="석간">석간 (13:00~22:00)</option>
-            </select>
+              type="text"
+              required
+              readonly
+              placeholder="자동 입력"
+              class="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none cursor-default"
+            />
           </div>
         </div>
 
@@ -641,15 +644,28 @@
         showToast('한 번 설정된 자리 정보는 변경할 수 없습니다. 변경 시 관리자에게 [설정 초기화]를 요청해 주세요.', true);
         return;
       }
-      document.getElementById('setSeatNo').value = '';
+
+      // 관리자 페이지에 등록된 자리번호 목록을 오름차순으로 펼침 메뉴에 렌더링
+      const seatSelect = document.getElementById('setSeatNo');
+      const sortedEmps = [...employees].sort((a, b) => String(a.seatNo).localeCompare(String(b.seatNo), 'ko', { numeric: true }));
+      seatSelect.innerHTML =
+        `<option value="">-- 자리번호를 선택해 주세요 --</option>` +
+        sortedEmps
+          .map((emp) => {
+            const lockedMark = emp.lockToken ? ' (이미 설정됨)' : '';
+            return `<option value="${emp.seatNo}" ${emp.lockToken ? 'disabled' : ''}>${emp.seatNo}번${lockedMark}</option>`;
+          })
+          .join('');
+
+      seatSelect.value = '';
       document.getElementById('setEmpName').value = '';
       document.getElementById('setEmpId').value = '';
-      document.getElementById('setShiftType').value = '오전';
+      document.getElementById('setShiftType').value = '';
 
       const modal = document.getElementById('settingsModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      setTimeout(() => document.getElementById('setSeatNo').focus(), 50);
+      setTimeout(() => seatSelect.focus(), 50);
     }
 
     function closeSettingsModal() {
@@ -664,7 +680,12 @@
       if (found) {
         document.getElementById('setEmpName').value = found.name;
         document.getElementById('setEmpId').value = found.empId;
-        document.getElementById('setShiftType').value = found.shiftType;
+        const shiftHours = found.shiftType === '오전' ? '오전 (10:00~19:00)' : '석간 (13:00~22:00)';
+        document.getElementById('setShiftType').value = shiftHours;
+      } else {
+        document.getElementById('setEmpName').value = '';
+        document.getElementById('setEmpId').value = '';
+        document.getElementById('setShiftType').value = '';
       }
     }
 
@@ -676,12 +697,13 @@
         return;
       }
       const newSeat = document.getElementById('setSeatNo').value.trim();
-      const newName = document.getElementById('setEmpName').value.trim();
-      const newEmpId = document.getElementById('setEmpId').value.trim();
-      const newShift = document.getElementById('setShiftType').value;
+      const foundEmp = employees.find((emp) => String(emp.seatNo) === newSeat);
+      const newName = foundEmp ? foundEmp.name : document.getElementById('setEmpName').value.trim();
+      const newEmpId = foundEmp ? foundEmp.empId : document.getElementById('setEmpId').value.trim();
+      const newShift = foundEmp ? foundEmp.shiftType : '오전';
 
       if (!newSeat || !newName) {
-        showToast('자리번호와 상담사 이름을 입력해 주세요.', true);
+        showToast('자리번호를 선택해 주세요.', true);
         return;
       }
 
