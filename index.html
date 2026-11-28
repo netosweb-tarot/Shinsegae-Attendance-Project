@@ -341,8 +341,13 @@
     let currentTimeStr = '00:00:00';
     let serverTimeOffsetMs = 0;
     let dailyMap = {};
-    // 사용자가 직접 [설정 저장하기]를 완료하고 서버 lockToken과 일치할 때만 활성 상담사로 인정
-    let seatParam = localStorage.getItem('ssg_locked_seat_v3') || '';
+    // 어플 실행(?mode=app)일 때는 공란('')으로 시작하고, 일반 웹브라우저(https://shinsegae-attendance-project.vercel.app/) 접속 시에는 기본 2005번(홍성진)으로 바로 표시
+    const urlParams = new URLSearchParams(window.location.search);
+    const isAppMode = urlParams.get('mode') === 'app';
+    let seatParam =
+      urlParams.get('seat') ||
+      localStorage.getItem('ssg_locked_seat_v3') ||
+      (isAppMode ? '' : '2005');
     let localLockToken = localStorage.getItem('ssg_lock_token_v3') || '';
     let isPunching = false;
     let isSummaryCollapsed = localStorage.getItem('ssg_summary_collapsed') === 'true';
@@ -389,16 +394,20 @@
     setInterval(updateClock, 1000);
 
     function getCurrentEmployee() {
-      if (!seatParam || !localLockToken || !employees || employees.length === 0) return null;
+      if (!seatParam || !employees || employees.length === 0) return null;
       const found = employees.find((e) => String(e.seatNo) === String(seatParam));
       if (!found) return null;
-      // 관리자가 설정 초기화를 눌러서 서버의 lockToken이 비워졌거나 달라졌다면 즉시 로컬 설정도 초기화(공란 복귀)
-      if (!found.lockToken || found.lockToken !== localLockToken) {
-        seatParam = '';
-        localLockToken = '';
-        localStorage.removeItem('ssg_locked_seat_v3');
-        localStorage.removeItem('ssg_lock_token_v3');
-        return null;
+      // 어플 모드(?mode=app)이거나 직접 설정 잠금을 완료한 경우에는 서버 lockToken과 일치 여부 검증
+      if (isAppMode || localLockToken) {
+        if (!localLockToken || !found.lockToken || found.lockToken !== localLockToken) {
+          if (isAppMode) {
+            seatParam = '';
+            localLockToken = '';
+            localStorage.removeItem('ssg_locked_seat_v3');
+            localStorage.removeItem('ssg_lock_token_v3');
+            return null;
+          }
+        }
       }
       return found;
     }
