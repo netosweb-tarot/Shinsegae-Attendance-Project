@@ -14,6 +14,7 @@ const DEFAULT_EMPLOYEES = [
 ];
 
 const DEFAULT_ADMIN_PIN = '1440';
+const DESTRUCTIVE_ACTION_PIN = '1441';
 
 function hashPassword(pw) {
   return crypto
@@ -432,7 +433,10 @@ export default async function handler(req, res) {
       } else if (punchType === 'CANCEL_MEAL') {
         record.meals = [];
       } else if (punchType === 'RESET_TODAY') {
-        // 당일 기록 초기화 (테스트/오류 수정용)
+        // 당일 일일 근태 기록 초기화 (비밀번호 1441 확인)
+        if (String(body.confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+          return res.status(401).json({ error: '초기화 비밀번호가 일치하지 않습니다.' });
+        }
         delete daily[empId];
         await kvSet(key, daily);
         return res.status(200).json({ ok: true, record: null, daily });
@@ -563,7 +567,10 @@ export default async function handler(req, res) {
     }
 
     if (action === 'reset_employee_lock') {
-      const { empId, seatNo } = body;
+      const { empId, seatNo, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '초기화 비밀번호가 일치하지 않습니다.' });
+      }
       const employees = await getEmployees();
       const idx = employees.findIndex(
         (e) => (empId && e.empId === empId) || (seatNo && String(e.seatNo) === String(seatNo))
@@ -635,7 +642,10 @@ export default async function handler(req, res) {
     }
 
     if (action === 'delete_employee') {
-      const { empId } = body;
+      const { empId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
+      }
       let employees = await getEmployees();
       employees = employees.filter((e) => e.empId !== empId);
       await kvSet('ssg_att:employees', employees);
