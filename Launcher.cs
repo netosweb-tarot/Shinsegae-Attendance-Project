@@ -54,7 +54,7 @@ namespace ShinsegaeAttendanceLauncher
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
                         FileName = foundBrowser,
-                        Arguments = string.Format("--app=\"{0}\" --window-size=780,560", targetUrl),
+                        Arguments = string.Format("--app=\"{0}\" --window-size=796,420", targetUrl),
                         UseShellExecute = true
                     };
                     Process.Start(psi);

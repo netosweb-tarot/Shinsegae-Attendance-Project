@@ -97,7 +97,7 @@
     }
   </style>
 </head>
-<body class="text-slate-800 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 select-none overflow-x-hidden">
+<body id="appBody" class="text-slate-800 bg-white flex flex-col items-center justify-start p-0 select-none overflow-x-hidden">
 
   <!-- 일반 웹브라우저 직접 접속 차단 오버레이 (오직 전용 어플 .exe 또는 관리자 페이지 모니터링 탭에서만 허용) -->
   <div id="directWebBlockOverlay" class="fixed inset-0 z-[110] bg-slate-900 text-white hidden flex-col items-center justify-center p-6 text-center">
@@ -129,9 +129,9 @@
   <!-- 상단 토스트 알림 -->
   <div id="toast" class="fixed top-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl shadow-xl text-white text-xs sm:text-sm font-bold transition-all"></div>
 
-  <!-- 창 크기 비례 자동 축소 래퍼 (기준 폭 740px) -->
-  <div id="scaleOuter" class="w-full flex items-center justify-center">
-    <div id="scaleInner" class="w-[740px] shrink-0 app-card rounded-3xl overflow-hidden origin-top transition-transform duration-75">
+  <!-- 창 크기와 내용 외곽 크기가 일치하는 메인 컨테이너 (기준 폭 780px) -->
+  <div id="scaleOuter" class="w-full flex items-start justify-center">
+    <div id="scaleInner" class="w-[780px] shrink-0 bg-white overflow-hidden origin-top transition-transform duration-75">
     
       <!-- 상단 밝은 헤더 배너 (신세계 로고 적용) -->
       <div class="header-bright px-7 py-6 relative">
@@ -159,17 +159,17 @@
           </div>
         </div>
 
-        <!-- 하단 상담사 프로필 바 & 설정 버튼 -->
-        <div class="mt-5 pt-3.5 border-t border-slate-200/80 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2 text-sm">
+        <!-- 하단 상담사 프로필 바 & 설정 버튼 (줄바꿈 없이 한 줄 유지) -->
+        <div class="mt-5 pt-3.5 border-t border-slate-200/80 flex items-center justify-between gap-2 whitespace-nowrap">
+          <div class="flex items-center gap-1.5 text-xs">
             <!-- 현재 근무 상태 배지 -->
-            <span id="liveStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 shrink-0">
+            <span id="liveStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 shrink-0 whitespace-nowrap">
               <span class="w-2 h-2 rounded-full bg-slate-400"></span>
               <span>대기 중</span>
             </span>
 
             <!-- 자리번호 / 사번 / 이름 / 근무조 표시 -->
-            <div id="empInfoText" class="text-slate-700 font-medium flex items-center gap-1.5">
+            <div id="empInfoText" class="text-slate-700 font-medium flex items-center gap-1.5 whitespace-nowrap">
               로딩 중...
             </div>
           </div>
@@ -495,10 +495,10 @@
       if (cur) {
         const shiftHours = cur.shiftType === '오전' ? '10:00~19:00' : '13:00~22:00';
         infoEl.innerHTML = `
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">자리 <strong class="text-slate-900">${cur.seatNo}번</strong></span>
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">사번 <strong class="text-slate-900 font-mono">${cur.empId}</strong></span>
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">상담사 <strong class="text-sky-700">${cur.name}</strong></span>
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리 <strong class="text-slate-900">${cur.seatNo}번</strong></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">사번 <strong class="text-slate-900 font-mono">${cur.empId}</strong></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">상담사 <strong class="text-sky-700">${cur.name}</strong></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
         `;
         if (btnSettings) {
           if (isMonitorMode) {
@@ -563,11 +563,12 @@
       return Number(rest.durationMin ?? 0) < 10 ? 'blue' : 'red';
     }
 
-    // 금일 기록 펼치기 / 접기 토글
+    // 금일 기록 펼치기 / 접기 토글 시 창 높이도 내용 외곽 크기에 맞게 자동 조정
     function toggleSummaryCollapse() {
       isSummaryCollapsed = !isSummaryCollapsed;
       localStorage.setItem('ssg_summary_collapsed', isSummaryCollapsed ? 'true' : 'false');
       renderPunchButtons();
+      fitWindowToContent();
     }
 
     // 4개 메인 버튼 및 하단 접기/펼치기 데이터 렌더링
@@ -899,6 +900,7 @@
           dailyMap = data.daily || {};
           renderEmpHeaderInfo();
           updateClock();
+          fitWindowToContent();
         }
       } catch (e) {
         console.error('Init error:', e);
@@ -1002,6 +1004,7 @@
         } else {
           dailyMap = data.daily || {};
           renderPunchButtons();
+          fitWindowToContent();
           if (actualPunchType === 'CLOCK_IN') {
             showToast(`${cur.name}님 출근 처리되었습니다. (${data.serverTime})`);
           } else if (actualPunchType === 'CLOCK_OUT') {
@@ -1025,12 +1028,31 @@
       }
     }
 
-    // 창 크기 변경 시 내용도 비율에 맞춰 함께 자동 축소/확대 (Proportional Zoom)
+    // 프로그램 실행 및 내용 변경 시 윈도우 창 크기를 내용의 실제 외곽 크기와 정확히 일치시킴
+    function fitWindowToContent() {
+      if (isMonitorMode) return;
+      const inner = document.getElementById('scaleInner');
+      if (!inner) return;
+      setTimeout(() => {
+        try {
+          inner.style.zoom = 1;
+          const contentW = inner.offsetWidth;
+          const contentH = inner.offsetHeight;
+          const frameW = Math.max(16, window.outerWidth - window.innerWidth);
+          const frameH = Math.max(38, window.outerHeight - window.innerHeight);
+          window.resizeTo(contentW + frameW, contentH + frameH);
+        } catch {
+          // ignore if browser blocks programmatic resize
+        }
+      }, 40);
+    }
+
+    // 사용자가 수동으로 창 폭을 줄였을 때 내용도 창 폭에 빈틈없이 맞도록 비율 조정
     function applyProportionalScale() {
       const inner = document.getElementById('scaleInner');
       if (!inner) return;
-      const baseWidth = 760;
-      const availWidth = window.innerWidth - 16;
+      const baseWidth = 780;
+      const availWidth = window.innerWidth;
       const scale = availWidth < baseWidth ? Math.max(0.38, availWidth / baseWidth) : 1;
       inner.style.zoom = scale;
     }
