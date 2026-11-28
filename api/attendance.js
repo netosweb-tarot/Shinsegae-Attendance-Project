@@ -545,7 +545,79 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 6. 상담사 신규 등록 / 수정 / 삭제 (또는 자리 설정에서 이름/정보 변경)
+    // 6. 상담사 신규 등록 / 수정 / 삭제 / PC 최초 설정 잠금 및 관리자 설정 초기화
+    if (action === 'bind_seat_device') {
+      const { employee, clientLockToken } = body;
+      if (!employee || !employee.name || !employee.seatNo) {
+        return res.status(400).json({ error: '자리번호와 상담사 이름은 필수 입력 항목입니다.' });
+      }
+
+      const employees = await getEmployees();
+      const seatNoStr = String(employee.seatNo).trim();
+      const idx = employees.findIndex((e) => String(e.seatNo) === seatNoStr);
+
+      // 이미 다른 PC에서 잠금(lockToken)된 자리인지 확인
+      if (idx !== -1 && employees[idx].lockToken && employees[idx].lockToken !== clientLockToken) {
+        return res.status(403).json({
+          error: `${seatNoStr}번 자리는 이미 설정이 완료되어 잠금 상태입니다. 변경이 필요하면 관리자에게 [설정 초기화]를 요청해 주세요.`,
+        });
+      }
+
+      const newLockToken = `lock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const existingBySeat = idx !== -1 ? employees[idx] : null;
+
+      const cleanEmp = {
+        empId: String(
+          employee.empId ||
+            existingBySeat?.empId ||
+            `${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}${seatNoStr}`
+        ).trim(),
+        name: String(employee.name).trim(),
+        department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
+        seatNo: seatNoStr,
+        shiftType:
+          employee.shiftType === '석간'
+            ? '석간'
+            : employee.shiftType === '오전'
+            ? '오전'
+            : existingBySeat?.shiftType || '오전',
+        lockToken: newLockToken,
+        lockedAt: new Date().toISOString(),
+      };
+
+      if (idx !== -1) {
+        employees[idx] = cleanEmp;
+      } else {
+        employees.push(cleanEmp);
+      }
+
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({
+        ok: true,
+        employees,
+        savedEmployee: cleanEmp,
+        lockToken: newLockToken,
+      });
+    }
+
+    if (action === 'reset_employee_lock') {
+      const { empId, seatNo } = body;
+      const employees = await getEmployees();
+      const idx = employees.findIndex(
+        (e) => (empId && e.empId === empId) || (seatNo && String(e.seatNo) === String(seatNo))
+      );
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
+      }
+      employees[idx] = {
+        ...employees[idx],
+        lockToken: '',
+        lockedAt: '',
+      };
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({ ok: true, employees });
+    }
+
     if (action === 'save_employee') {
       const { employee, originalEmpId, lookupBySeat } = body;
       if (!employee || !employee.name || !employee.seatNo) {
@@ -562,6 +634,8 @@ export default async function handler(req, res) {
         department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
         seatNo: seatNoStr,
         shiftType: employee.shiftType === '석간' ? '석간' : (employee.shiftType === '오전' ? '오전' : (existingBySeat?.shiftType || '오전')),
+        lockToken: existingBySeat?.lockToken || '',
+        lockedAt: existingBySeat?.lockedAt || '',
       };
 
       if (lookupBySeat) {

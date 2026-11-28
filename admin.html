@@ -151,7 +151,8 @@
             <th class="border border-slate-400 py-2.5 px-3">소속</th>
             <th class="border border-slate-400 py-2.5 px-3">자리번호</th>
             <th class="border border-slate-400 py-2.5 px-3">근무분류</th>
-            <th class="border border-slate-400 py-2.5 px-3">관리</th>
+            <th class="border border-slate-400 py-2.5 px-3">PC 설정 상태</th>
+            <th class="border border-slate-400 py-2.5 px-3">관리 / 설정 초기화</th>
           </tr>
         </thead>
         <tbody id="empManageTableBody"></tbody>
@@ -530,7 +531,9 @@
       const tbody = document.getElementById('empManageTableBody');
       tbody.innerHTML = employees
         .map(
-          (emp) => `
+          (emp) => {
+            const isLocked = Boolean(emp.lockToken);
+            return `
         <tr class="hover:bg-slate-50">
           <td class="border border-slate-300 py-2 px-3 font-mono font-semibold">${emp.empId}</td>
           <td class="border border-slate-300 py-2 px-3 font-bold">${emp.name}</td>
@@ -541,14 +544,61 @@
               emp.shiftType === '오전' ? 'bg-sky-100 text-sky-800' : 'bg-indigo-100 text-indigo-800'
             }">${emp.shiftType}</span>
           </td>
+          <td class="border border-slate-300 py-2 px-3">
+            ${
+              isLocked
+                ? '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">🔒 PC 고정됨</span>'
+                : '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정 (입력 대기)</span>'
+            }
+          </td>
           <td class="border border-slate-300 py-2 px-3 space-x-1">
+            <button
+              type="button"
+              onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')"
+              class="px-3 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs"
+              title="해당 상담사 자리의 PC 고정 설정을 초기화하여 다시 처음부터 입력할 수 있게 합니다"
+            >
+              설정 초기화
+            </button>
             <button type="button" onclick="openEmpForm('${emp.empId}')" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">수정</button>
             <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">삭제</button>
           </td>
         </tr>
-      `
+      `;
+          }
         )
         .join('');
+    }
+
+    async function resetEmployeeLock(empId, name, seatNo) {
+      if (
+        !window.confirm(
+          `'${name} (${seatNo}번 자리)' 상담사의 PC 설정 잠금을 초기화하시겠습니까?\n\n초기화하면 해당 상담사 PC 화면이 공란(미설정)으로 돌아가며 처음부터 다시 설정을 입력할 수 있게 됩니다.`
+        )
+      ) {
+        return;
+      }
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'reset_employee_lock',
+            empId,
+            seatNo,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '설정 초기화 실패', true);
+          return;
+        }
+        employees = data.employees || [];
+        renderEmpManageTable();
+        showToast(`${name} (${seatNo}번 자리) 설정이 초기화되었습니다.`);
+      } catch {
+        showToast('초기화 중 서버 오류가 발생했습니다.', true);
+      }
     }
 
     function openEmpForm(mode) {

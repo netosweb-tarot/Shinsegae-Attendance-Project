@@ -148,6 +148,7 @@
           </div>
 
           <button
+            id="btnOpenSettings"
             type="button"
             onclick="openSettingsModal()"
             class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0"
@@ -156,7 +157,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
-            <span>설정</span>
+            <span id="lblSettingsBtn">초기 설정</span>
           </button>
         </div>
       </div>
@@ -337,11 +338,9 @@
     let currentTimeStr = '00:00:00';
     let serverTimeOffsetMs = 0;
     let dailyMap = {};
-    // 사용자가 직접 [설정 저장하기]를 완료하기 전까지는 무조건 공란('')으로 시작
-    let seatParam =
-      new URLSearchParams(window.location.search).get('seat') ||
-      localStorage.getItem('ssg_configured_seat_v2') ||
-      '';
+    // 사용자가 직접 [설정 저장하기]를 완료하고 서버 lockToken과 일치할 때만 활성 상담사로 인정
+    let seatParam = localStorage.getItem('ssg_locked_seat_v3') || '';
+    let localLockToken = localStorage.getItem('ssg_lock_token_v3') || '';
     let isPunching = false;
     let isSummaryCollapsed = localStorage.getItem('ssg_summary_collapsed') === 'true';
 
@@ -387,13 +386,24 @@
     setInterval(updateClock, 1000);
 
     function getCurrentEmployee() {
-      if (!seatParam || !employees || employees.length === 0) return null;
-      return employees.find((e) => String(e.seatNo) === String(seatParam)) || null;
+      if (!seatParam || !localLockToken || !employees || employees.length === 0) return null;
+      const found = employees.find((e) => String(e.seatNo) === String(seatParam));
+      if (!found) return null;
+      // 관리자가 설정 초기화를 눌러서 서버의 lockToken이 비워졌거나 달라졌다면 즉시 로컬 설정도 초기화(공란 복귀)
+      if (!found.lockToken || found.lockToken !== localLockToken) {
+        seatParam = '';
+        localLockToken = '';
+        localStorage.removeItem('ssg_locked_seat_v3');
+        localStorage.removeItem('ssg_lock_token_v3');
+        return null;
+      }
+      return found;
     }
 
     function renderEmpHeaderInfo() {
       const cur = getCurrentEmployee();
       const infoEl = document.getElementById('empInfoText');
+      const btnSettings = document.getElementById('btnOpenSettings');
       if (cur) {
         const shiftHours = cur.shiftType === '오전' ? '10:00~19:00' : '13:00~22:00';
         infoEl.innerHTML = `
@@ -402,8 +412,17 @@
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">상담사 <strong class="text-sky-700">${cur.name}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
         `;
+        // 설정이 완료된 후에는 설정 버튼을 숨기거나 잠금 배지로 표시하여 변경 불가 처리
+        if (btnSettings) {
+          btnSettings.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed shrink-0';
+          btnSettings.innerHTML = `<span>🔒 자리 고정됨</span>`;
+        }
       } else {
-        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
+        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [초기 설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
+        if (btnSettings) {
+          btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
+          btnSettings.innerHTML = `<span>⚙️ 초기 설정</span>`;
+        }
       }
     }
 
@@ -615,13 +634,17 @@
       }
     }
 
-    // 설정 모달 열기 / 닫기 / 저장 (미설정 상태면 모든 칸 공란으로 표시)
+    // 설정 모달 열기 / 닫기 / 저장 (이미 설정 완료된 경우 변경 차단)
     function openSettingsModal() {
       const cur = getCurrentEmployee();
-      document.getElementById('setSeatNo').value = cur ? cur.seatNo : '';
-      document.getElementById('setEmpName').value = cur ? cur.name : '';
-      document.getElementById('setEmpId').value = cur ? cur.empId : '';
-      document.getElementById('setShiftType').value = cur ? cur.shiftType : '오전';
+      if (cur) {
+        showToast('한 번 설정된 자리 정보는 변경할 수 없습니다. 변경 시 관리자에게 [설정 초기화]를 요청해 주세요.', true);
+        return;
+      }
+      document.getElementById('setSeatNo').value = '';
+      document.getElementById('setEmpName').value = '';
+      document.getElementById('setEmpId').value = '';
+      document.getElementById('setShiftType').value = '오전';
 
       const modal = document.getElementById('settingsModal');
       modal.classList.remove('hidden');
@@ -647,6 +670,11 @@
 
     async function saveSeatSettings(e) {
       e.preventDefault();
+      if (getCurrentEmployee()) {
+        showToast('이미 자리 설정이 고정되어 변경할 수 없습니다.', true);
+        closeSettingsModal();
+        return;
+      }
       const newSeat = document.getElementById('setSeatNo').value.trim();
       const newName = document.getElementById('setEmpName').value.trim();
       const newEmpId = document.getElementById('setEmpId').value.trim();
@@ -657,13 +685,18 @@
         return;
       }
 
+      const confirmLock = window.confirm(
+        `[자리번호: ${newSeat}번 / 상담사: ${newName}]\n\n한 번 설정을 저장하면 이후에는 직접 변경할 수 없습니다.\n입력하신 정보로 고정하시겠습니까?`
+      );
+      if (!confirmLock) return;
+
       try {
         const resp = await fetch('/api/attendance', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'save_employee',
-            lookupBySeat: true,
+            action: 'bind_seat_device',
+            clientLockToken: localLockToken,
             employee: {
               seatNo: newSeat,
               name: newName,
@@ -680,12 +713,14 @@
         }
         employees = data.employees || [];
         seatParam = newSeat;
-        localStorage.setItem('ssg_configured_seat_v2', newSeat);
+        localLockToken = data.lockToken || '';
+        localStorage.setItem('ssg_locked_seat_v3', newSeat);
+        localStorage.setItem('ssg_lock_token_v3', localLockToken);
 
         closeSettingsModal();
         renderEmpHeaderInfo();
         renderPunchButtons();
-        showToast(`자리(${newSeat}번 - ${newName}) 설정이 저장되었습니다.`);
+        showToast(`자리(${newSeat}번 - ${newName}) 설정이 완료되어 고정되었습니다.`);
       } catch {
         showToast('서버 통신 오류가 발생했습니다.', true);
       }
