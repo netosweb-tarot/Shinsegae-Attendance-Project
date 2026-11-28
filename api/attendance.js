@@ -1,0 +1,631 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+
+// Initial 6 employees from PPTX & XLSX
+const DEFAULT_EMPLOYEES = [
+  { empId: '25120101', name: '홍성진', department: '신세계 주차통합센터', seatNo: '2005', shiftType: '오전' },
+  { empId: '25120102', name: '박정현', department: '신세계 주차통합센터', seatNo: '2008', shiftType: '오전' },
+  { empId: '25120104', name: '김재혁', department: '신세계 주차통합센터', seatNo: '2004', shiftType: '오전' },
+  { empId: '26072201', name: '장새아', department: '신세계 주차통합센터', seatNo: '2003', shiftType: '석간' },
+  { empId: '26102001', name: '김상희', department: '신세계 주차통합센터', seatNo: '2001', shiftType: '석간' },
+  { empId: '26110201', name: '장혜선', department: '신세계 주차통합센터', seatNo: '2002', shiftType: '석간' },
+];
+
+const DEFAULT_ADMIN_PIN = '1440';
+
+function hashPassword(pw) {
+  return crypto
+    .createHash('sha256')
+    .update(`ssg_parking_attendance_salt_v1:${String(pw || '').trim()}`)
+    .digest('hex');
+}
+
+function loadEnvFromDisk() {
+  const envVars = {};
+  try {
+    const candidates = [
+      path.resolve(process.cwd(), '.env.local'),
+      path.resolve(process.cwd(), '.env'),
+      path.resolve(process.cwd(), '..', '..', 'AI 타로 관련', '.env.local'),
+      path.resolve(process.cwd(), '..', '..', 'AI 타로 관련', '.env'),
+    ];
+    for (const fullPath of candidates) {
+      if (fs.existsSync(fullPath)) {
+        const content = fs.readFileSync(fullPath, 'utf-8');
+        for (const line of content.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const idx = trimmed.indexOf('=');
+          if (idx > 0) {
+            const k = trimmed.slice(0, idx).trim();
+            let v = trimmed.slice(idx + 1).trim();
+            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+              v = v.slice(1, -1);
+            }
+            if (!(k in envVars)) {
+              envVars[k] = v;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return envVars;
+}
+
+function getUpstashConfig() {
+  const diskEnv = loadEnvFromDisk();
+  const url = (
+    process.env.KV_REST_API_URL ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    diskEnv.KV_REST_API_URL ||
+    diskEnv.UPSTASH_REDIS_REST_URL ||
+    ''
+  ).trim();
+  const token = (
+    process.env.KV_REST_API_TOKEN ||
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    diskEnv.KV_REST_API_TOKEN ||
+    diskEnv.UPSTASH_REDIS_REST_TOKEN ||
+    ''
+  ).trim();
+
+  if (url && token) {
+    return { url, token };
+  }
+  return null;
+}
+
+const LOCAL_DB_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'ssg_attendance_db.json')
+  : path.resolve(process.cwd(), 'data', 'ssg_attendance_db.json');
+
+function readLocalDb() {
+  try {
+    if (fs.existsSync(LOCAL_DB_PATH)) {
+      const raw = fs.readFileSync(LOCAL_DB_PATH, 'utf-8');
+      return JSON.parse(raw);
+    }
+  } catch (e) {
+    console.warn('Failed to read local attendance db:', e);
+  }
+  return {};
+}
+
+function writeLocalDb(data) {
+  try {
+    const dir = path.dirname(LOCAL_DB_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(LOCAL_DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
+  } catch (e) {
+    console.warn('Failed to write local attendance db:', e);
+  }
+}
+
+async function kvGet(key) {
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['GET', key]),
+    });
+    if (!resp.ok) {
+      throw new Error(`Upstash GET error (${resp.status})`);
+    }
+    const data = await resp.json();
+    if (data.result === null || data.result === undefined) return null;
+    if (typeof data.result === 'string') {
+      try {
+        return JSON.parse(data.result);
+      } catch {
+        return data.result;
+      }
+    }
+    return data.result;
+  }
+
+  const db = readLocalDb();
+  return db[key] ?? null;
+}
+
+async function kvSet(key, value) {
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['SET', key, serialized]),
+    });
+    if (!resp.ok) {
+      throw new Error(`Upstash SET error (${resp.status})`);
+    }
+    return true;
+  }
+
+  const db = readLocalDb();
+  db[key] = value;
+  writeLocalDb(db);
+  return true;
+}
+
+async function kvMGet(keys) {
+  if (!keys || keys.length === 0) return [];
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['MGET', ...keys]),
+    });
+    if (!resp.ok) {
+      throw new Error(`Upstash MGET error (${resp.status})`);
+    }
+    const data = await resp.json();
+    const list = Array.isArray(data.result) ? data.result : [];
+    return list.map((item) => {
+      if (item === null || item === undefined) return null;
+      if (typeof item === 'string') {
+        try {
+          return JSON.parse(item);
+        } catch {
+          return item;
+        }
+      }
+      return item;
+    });
+  }
+
+  const db = readLocalDb();
+  return keys.map((k) => db[k] ?? null);
+}
+
+// Get current KST Date and Time
+function getKstNow() {
+  const now = new Date();
+  const kstMs = now.getTime() + 9 * 60 * 60 * 1000;
+  const kst = new Date(kstMs);
+  const yyyy = kst.getUTCFullYear();
+  const mm = String(kst.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(kst.getUTCDate()).padStart(2, '0');
+  const hh = String(kst.getUTCHours()).padStart(2, '0');
+  const mi = String(kst.getUTCMinutes()).padStart(2, '0');
+  const ss = String(kst.getUTCSeconds()).padStart(2, '0');
+  return {
+    dateStr: `${yyyy}-${mm}-${dd}`,
+    timeStr: `${hh}:${mi}:${ss}`,
+    timestampMs: now.getTime(),
+  };
+}
+
+function timeStrToSeconds(timeStr) {
+  if (!timeStr) return 0;
+  const parts = String(timeStr).split(':').map(Number);
+  const h = parts[0] || 0;
+  const m = parts[1] || 0;
+  const s = parts[2] || 0;
+  return h * 3600 + m * 60 + s;
+}
+
+function calcDurationMinutes(startTime, endTime) {
+  if (!startTime || !endTime) return 0;
+  let diffSec = timeStrToSeconds(endTime) - timeStrToSeconds(startTime);
+  if (diffSec < 0) {
+    diffSec += 24 * 3600;
+  }
+  return Math.round(diffSec / 60);
+}
+
+async function getEmployees() {
+  let emps = await kvGet('ssg_att:employees');
+  if (!Array.isArray(emps) || emps.length === 0) {
+    emps = DEFAULT_EMPLOYEES;
+    await kvSet('ssg_att:employees', emps);
+  }
+  return emps;
+}
+
+async function getAdminHash() {
+  let adminObj = await kvGet('ssg_att:admin');
+  if (!adminObj || !adminObj.pinHash) {
+    adminObj = {
+      pinHash: hashPassword(DEFAULT_ADMIN_PIN),
+      updatedAt: new Date().toISOString(),
+    };
+    await kvSet('ssg_att:admin', adminObj);
+  }
+  return adminObj.pinHash;
+}
+
+async function verifyAdminPin(pin) {
+  const savedHash = await getAdminHash();
+  return savedHash === hashPassword(pin);
+}
+
+// Seed sample attendance record on 2026-11-28 if completely empty so user can test immediately
+async function getDailyData(dateStr) {
+  const key = `ssg_att:daily:${dateStr}`;
+  let daily = await kvGet(key);
+  if (!daily) {
+    if (dateStr === '2026-11-28') {
+      // Seed example from PPTX slide 2 for 2026-11-28 so initial search shows exact slide 2 example
+      daily = {
+        '25120101': {
+          empId: '25120101',
+          workDate: '2026-11-28',
+          clockInDate: '2026-11-28',
+          clockInTime: '09:39:48',
+          clockOutDate: '2026-11-28',
+          clockOutTime: '19:01:10',
+          meals: [
+            {
+              id: 'meal_seed_1',
+              startTime: '13:00:00',
+              endTime: '14:00:00',
+              durationMin: 60,
+            },
+          ],
+          rests: [
+            {
+              id: 'rest_seed_1',
+              startTime: '11:10:00',
+              endTime: '11:21:00',
+              durationMin: 11,
+            },
+            {
+              id: 'rest_seed_2',
+              startTime: '12:15:00',
+              endTime: '12:24:00',
+              durationMin: 9,
+            },
+          ],
+        },
+      };
+      await kvSet(key, daily);
+    } else {
+      daily = {};
+    }
+  }
+  return daily;
+}
+
+function getDateRangeArray(startDate, endDate) {
+  const result = [];
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+    return [startDate];
+  }
+  const cur = new Date(start);
+  let count = 0;
+  while (cur <= end && count < 366) {
+    const yyyy = cur.getUTCFullYear();
+    const mm = String(cur.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(cur.getUTCDate()).padStart(2, '0');
+    result.push(`${yyyy}-${mm}-${dd}`);
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    count++;
+  }
+  return result;
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  try {
+    const body = req.body || {};
+    const { action } = body;
+    const nowKst = getKstNow();
+
+    // 1. 초기 상태 조회 (자리번호 기반 상담사 인식 및 당일 근태 상태)
+    if (action === 'init') {
+      const dateStr = body.date || nowKst.dateStr;
+      const employees = await getEmployees();
+      const daily = await getDailyData(dateStr);
+      return res.status(200).json({
+        ok: true,
+        serverDate: nowKst.dateStr,
+        serverTime: nowKst.timeStr,
+        serverTimestampMs: nowKst.timestampMs,
+        employees,
+        daily,
+      });
+    }
+
+    // 2. 근태 타각 (출근 / 퇴근 / 휴식 토글 / 식사 토글)
+    if (action === 'punch') {
+      const { empId, punchType, date } = body;
+      const targetDate = date || nowKst.dateStr;
+      // PC 시계 조작 방지를 위해 항상 표준 서버 시간(nowKst.timeStr)을 기준으로 기록
+      const timeStr = nowKst.timeStr;
+
+      const employees = await getEmployees();
+      const emp = employees.find((e) => e.empId === empId);
+      if (!emp) {
+        return res.status(404).json({ error: '해당 상담사 정보를 찾을 수 없습니다.' });
+      }
+
+      const key = `ssg_att:daily:${targetDate}`;
+      const daily = await getDailyData(targetDate);
+      const record = daily[empId] || {
+        empId,
+        workDate: targetDate,
+        clockInDate: '',
+        clockInTime: '',
+        clockOutDate: '',
+        clockOutTime: '',
+        meals: [],
+        rests: [],
+      };
+
+      if (!Array.isArray(record.meals)) record.meals = [];
+      if (!Array.isArray(record.rests)) record.rests = [];
+
+      if (punchType === 'CLOCK_IN') {
+        if (!record.clockInTime) {
+          record.clockInDate = targetDate;
+          record.clockInTime = timeStr;
+        } else {
+          return res.status(400).json({ error: `이미 출근 처리되었습니다. (${record.clockInTime})` });
+        }
+      } else if (punchType === 'CLOCK_OUT') {
+        if (!record.clockInTime) {
+          return res.status(400).json({ error: '출근 기록이 없습니다. 먼저 출근 버튼을 눌러주세요.' });
+        }
+        // 진행 중인 휴식/식사가 있으면 자동 종료 처리
+        const openRest = record.rests.find((r) => !r.endTime);
+        if (openRest) {
+          openRest.endTime = timeStr;
+          openRest.durationMin = calcDurationMinutes(openRest.startTime, timeStr);
+        }
+        const openMeal = record.meals.find((m) => !m.endTime);
+        if (openMeal) {
+          openMeal.endTime = timeStr;
+          openMeal.durationMin = calcDurationMinutes(openMeal.startTime, timeStr);
+        }
+        record.clockOutDate = nowKst.dateStr;
+        record.clockOutTime = timeStr;
+      } else if (punchType === 'CANCEL_CLOCK_OUT') {
+        if (!record.clockOutTime) {
+          return res.status(400).json({ error: '현재 퇴근 처리된 상태가 아닙니다.' });
+        }
+        record.clockOutDate = '';
+        record.clockOutTime = '';
+      } else if (punchType === 'REST_TOGGLE') {
+        if (!record.clockInTime) {
+          return res.status(400).json({ error: ' 먼저 출근 버튼을 눌러주세요.' });
+        }
+        if (record.clockOutTime) {
+          return res.status(400).json({ error: '이미 퇴근 처리된 상태입니다.' });
+        }
+        const openMeal = record.meals.find((m) => !m.endTime);
+        if (openMeal) {
+          return res.status(400).json({ error: '현재 식사 중입니다. 식사를 먼저 종료해 주세요.' });
+        }
+
+        const openRest = record.rests.find((r) => !r.endTime);
+        if (openRest) {
+          // 휴식 종료
+          openRest.endTime = timeStr;
+          openRest.durationMin = calcDurationMinutes(openRest.startTime, timeStr);
+        } else {
+          // 휴식 시작
+          record.rests.push({
+            id: `rest_${Date.now()}`,
+            startTime: timeStr,
+            endTime: '',
+            durationMin: 0,
+          });
+        }
+      } else if (punchType === 'MEAL_TOGGLE') {
+        if (!record.clockInTime) {
+          return res.status(400).json({ error: '먼저 출근 버튼을 눌러주세요.' });
+        }
+        if (record.clockOutTime) {
+          return res.status(400).json({ error: '이미 퇴근 처리된 상태입니다.' });
+        }
+        const openRest = record.rests.find((r) => !r.endTime);
+        if (openRest) {
+          return res.status(400).json({ error: '현재 휴식 중입니다. 휴식을 먼저 종료해 주세요.' });
+        }
+
+        const openMeal = record.meals.find((m) => !m.endTime);
+        if (openMeal) {
+          // 식사 종료
+          openMeal.endTime = timeStr;
+          openMeal.durationMin = calcDurationMinutes(openMeal.startTime, timeStr);
+        } else {
+          // 하루 1회 제한 체크
+          if (record.meals.length >= 1) {
+            return res.status(400).json({ error: '식사는 하루 1회만 기록할 수 있습니다.' });
+          }
+          // 식사 시작
+          record.meals = [
+            {
+              id: `meal_${Date.now()}`,
+              startTime: timeStr,
+              endTime: '',
+              durationMin: 0,
+            },
+          ];
+        }
+      } else if (punchType === 'CANCEL_MEAL') {
+        record.meals = [];
+      } else if (punchType === 'RESET_TODAY') {
+        // 당일 기록 초기화 (테스트/오류 수정용)
+        delete daily[empId];
+        await kvSet(key, daily);
+        return res.status(200).json({ ok: true, record: null, daily });
+      } else {
+        return res.status(400).json({ error: '알 수 없는 요청입니다.' });
+      }
+
+      daily[empId] = record;
+      await kvSet(key, daily);
+
+      return res.status(200).json({
+        ok: true,
+        record,
+        daily,
+        serverTime: timeStr,
+      });
+    }
+
+    // 3. 관리자 로그인 확인
+    if (action === 'admin_login') {
+      const { pin } = body;
+      const isValid = await verifyAdminPin(pin);
+      if (!isValid) {
+        return res.status(401).json({ ok: false, error: '관리자 비밀번호가 일치하지 않습니다.' });
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    // 4. 관리자 기간별/상담사별 근태 통계 조회
+    if (action === 'query_stats') {
+      const { startDate, endDate } = body;
+      const sDate = startDate || nowKst.dateStr;
+      const eDate = endDate || sDate;
+      const dates = getDateRangeArray(sDate, eDate);
+      const employees = await getEmployees();
+
+      // Seed 2026-11-28 if included
+      if (dates.includes('2026-11-28')) {
+        await getDailyData('2026-11-28');
+      }
+
+      const keys = dates.map((d) => `ssg_att:daily:${d}`);
+      const dailyList = await kvMGet(keys);
+
+      const recordsByDate = {};
+      dates.forEach((d, idx) => {
+        recordsByDate[d] = dailyList[idx] || {};
+      });
+
+      return res.status(200).json({
+        ok: true,
+        dates,
+        employees,
+        recordsByDate,
+      });
+    }
+
+    // 5. 관리자 비밀번호 변경
+    if (action === 'change_password') {
+      const { currentPin, newPin } = body;
+      const isValid = await verifyAdminPin(currentPin);
+      if (!isValid) {
+        return res.status(401).json({ error: '현재 비밀번호가 일치하지 않습니다.' });
+      }
+      if (!newPin || String(newPin).trim().length < 2) {
+        return res.status(400).json({ error: '새 비밀번호를 2자리 이상 입력해 주세요.' });
+      }
+      await kvSet('ssg_att:admin', {
+        pinHash: hashPassword(newPin),
+        updatedAt: new Date().toISOString(),
+      });
+      return res.status(200).json({ ok: true });
+    }
+
+    // 6. 상담사 신규 등록 / 수정 / 삭제 (또는 자리 설정에서 이름/정보 변경)
+    if (action === 'save_employee') {
+      const { employee, originalEmpId, lookupBySeat } = body;
+      if (!employee || !employee.name || !employee.seatNo) {
+        return res.status(400).json({ error: '이름과 자리번호는 필수 입력 항목입니다.' });
+      }
+
+      const employees = await getEmployees();
+      const seatNoStr = String(employee.seatNo).trim();
+      const existingBySeat = employees.find((e) => String(e.seatNo) === seatNoStr);
+
+      const cleanEmp = {
+        empId: String(employee.empId || existingBySeat?.empId || `${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}${seatNoStr}`).trim(),
+        name: String(employee.name).trim(),
+        department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
+        seatNo: seatNoStr,
+        shiftType: employee.shiftType === '석간' ? '석간' : (employee.shiftType === '오전' ? '오전' : (existingBySeat?.shiftType || '오전')),
+      };
+
+      if (lookupBySeat) {
+        // 자리번호 기준으로 기존 상담사 정보를 업데이트하거나 새로 추가
+        const idx = employees.findIndex((e) => String(e.seatNo) === seatNoStr);
+        if (idx !== -1) {
+          const prevEmpId = employees[idx].empId;
+          employees[idx] = cleanEmp;
+          // 사번(empId)이 그대로이고 이름만 바뀐 경우 기존 기록 유지
+          if (!employee.empId) {
+            employees[idx].empId = prevEmpId;
+          }
+        } else {
+          employees.push(cleanEmp);
+        }
+      } else if (originalEmpId) {
+        const idx = employees.findIndex((e) => e.empId === originalEmpId);
+        if (idx === -1) {
+          return res.status(404).json({ error: '수정할 상담사를 찾을 수 없습니다.' });
+        }
+        if (originalEmpId !== cleanEmp.empId && employees.some((e) => e.empId === cleanEmp.empId)) {
+          return res.status(409).json({ error: '이미 존재하는 상담사 ID입니다.' });
+        }
+        employees[idx] = cleanEmp;
+      } else {
+        if (employees.some((e) => e.empId === cleanEmp.empId)) {
+          return res.status(409).json({ error: '이미 존재하는 상담사 ID입니다.' });
+        }
+        employees.push(cleanEmp);
+      }
+
+      await kvSet('ssg_att:employees', employees);
+      const savedEmp = employees.find((e) => String(e.seatNo) === seatNoStr) || cleanEmp;
+      return res.status(200).json({ ok: true, employees, savedEmployee: savedEmp });
+    }
+
+    if (action === 'delete_employee') {
+      const { empId } = body;
+      let employees = await getEmployees();
+      employees = employees.filter((e) => e.empId !== empId);
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({ ok: true, employees });
+    }
+
+    // 7. 관리자 수동 근태 기록 수정
+    if (action === 'admin_update_record') {
+      const { pin, date, empId, updatedRecord } = body;
+      if (!(await verifyAdminPin(pin))) {
+        return res.status(401).json({ error: '관리자 인증이 필요합니다.' });
+      }
+      const key = `ssg_att:daily:${date}`;
+      const daily = await getDailyData(date);
+      if (updatedRecord === null) {
+        delete daily[empId];
+      } else {
+        daily[empId] = updatedRecord;
+      }
+      await kvSet(key, daily);
+      return res.status(200).json({ ok: true, daily });
+    }
+
+    return res.status(400).json({ error: '지원하지 않는 action입니다.' });
+  } catch (err) {
+    console.error('Attendance API error:', err);
+    return res.status(500).json({ error: err.message || '서버 오류가 발생했습니다.' });
+  }
+}

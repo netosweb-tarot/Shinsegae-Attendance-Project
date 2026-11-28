@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>신세계 주차통합센터 - 관리자 근태 통계</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: 'Malgun Gothic', '맑은 고딕', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    .title-banner {
+      background: linear-gradient(180deg, #279fda 0%, #1085c1 50%, #0d74ab 100%);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.22);
+      border: 1px solid #1b75a3;
+    }
+    .cell-blue {
+      background-color: #cfe2f3 !important;
+      color: #073763 !important;
+      font-weight: 700;
+    }
+    .cell-red {
+      background-color: #f4cccc !important;
+      color: #990000 !important;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col items-center py-8 px-4">
+
+  <!-- 상단 토스트 알림 -->
+  <div id="toast" class="fixed top-5 right-5 z-50 hidden px-5 py-3 rounded-lg shadow-lg text-white font-bold transition-all"></div>
+
+  <div class="w-full max-w-6xl">
+    <!-- 상단 헤더 -->
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div class="title-banner px-8 py-3 rounded text-white text-2xl font-bold tracking-tight">
+        신세계 주차통합센터 근태 관리 (관리자 페이지)
+      </div>
+
+      <!-- 상단 탭 전환 -->
+      <div class="flex items-center gap-2">
+        <button id="tabBtnStats" type="button" onclick="switchTab('stats')" class="px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow">
+          근태 관리 통계 (조회 / 엑셀)
+        </button>
+        <button id="tabBtnEmployees" type="button" onclick="switchTab('employees')" class="px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300">
+          상담사 명단 관리
+        </button>
+      </div>
+    </div>
+
+    <!-- 탭 1: 근태 관리 통계 (PPT 슬라이드 2 디자인) -->
+    <div id="tabStats" class="bg-white border border-slate-300 rounded-lg shadow-sm p-6">
+      <!-- 상담사 선택 버튼 바: [상담사] [전체] [홍성진] [박정현] ... -->
+      <div id="empFilterButtons" class="flex flex-wrap items-center gap-2 mb-5"></div>
+
+      <!-- 기간 설정 및 조회 / 엑셀 다운로드 바 -->
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-100 p-4 rounded border border-slate-200 mb-5">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="font-bold text-slate-700">조회 기간 :</span>
+          <input id="startDateInput" type="date" class="border border-slate-300 rounded px-2.5 py-1.5 bg-white font-semibold" />
+          <span class="text-slate-600 font-semibold">부터</span>
+          <input id="endDateInput" type="date" class="border border-slate-300 rounded px-2.5 py-1.5 bg-white font-semibold" />
+          <span class="text-slate-600 font-semibold">까지</span>
+          <button type="button" onclick="fetchStats()" class="ml-2 px-6 py-1.5 rounded bg-[#165a72] hover:bg-[#1c6e8c] text-white font-bold shadow-sm">
+            조회
+          </button>
+        </div>
+
+        <button type="button" onclick="downloadExcel()" class="px-4 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm">
+          엑셀 다운로드 (.xls)
+        </button>
+      </div>
+
+      <!-- 판정 기준 안내 범례 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 mb-3">
+        <div class="flex flex-wrap items-center gap-4">
+          <span>• <strong>오전</strong>: 10:00:00 출근 / 19:00:00 퇴근</span>
+          <span>• <strong>석간</strong>: 13:00:00 출근 / 22:00:00 퇴근</span>
+          <span>• <strong>식사시간</strong>: 1시간(60분) 이하</span>
+          <span>• <strong>휴게시간</strong>: 1회 10분 미만</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3.5 h-3.5 inline-block bg-[#cfe2f3] border border-sky-500"></span>
+            정상 (청색 계열)
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-3.5 h-3.5 inline-block bg-[#f4cccc] border border-rose-500"></span>
+            위반/초과 (적색 계열)
+          </span>
+        </div>
+      </div>
+
+      <!-- 근태 관리 통계 테이블 -->
+      <div class="border-2 border-slate-800 overflow-x-auto">
+        <div class="text-center py-3 text-xl font-bold border-b border-slate-400 bg-white">
+          근태 관리 통계
+        </div>
+        <div class="px-3 py-1.5 text-xs font-semibold border-b border-slate-300 bg-white">
+          구분 : 신세계 주차 통합 센터
+        </div>
+        <div class="px-3 py-1.5 text-xs font-semibold border-b border-slate-800 bg-white flex flex-wrap justify-between">
+          <span id="statPeriodText">기간 : 2026/11/28부터 2026/11/28까지</span>
+          <span id="statWorkerText" class="pr-12">작업자 : 전체</span>
+        </div>
+
+        <table class="w-full border-collapse text-xs text-center">
+          <thead>
+            <tr class="bg-slate-100 font-bold text-slate-800 border-b border-slate-400">
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-24">상담사ID</th>
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-20">상담사명</th>
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-24">일</th>
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-24">일</th>
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-20">출근시간</th>
+              <th rowspan="2" class="border border-slate-400 py-2 px-2 w-20">퇴근시간</th>
+              <th colspan="3" class="border border-slate-400 py-1.5 px-2">식사시간</th>
+              <th colspan="4" class="border border-slate-400 py-1.5 px-2">휴계시간</th>
+            </tr>
+            <tr class="bg-slate-100 font-bold text-slate-800 border-b border-slate-800">
+              <th class="border border-slate-400 py-1 px-2 w-20">시작</th>
+              <th class="border border-slate-400 py-1 px-2 w-20">끝</th>
+              <th class="border border-slate-400 py-1 px-2 w-16">시간</th>
+              <th class="border border-slate-400 py-1 px-2 w-20">시작</th>
+              <th class="border border-slate-400 py-1 px-2 w-20">끝</th>
+              <th class="border border-slate-400 py-1 px-2 w-16">시간</th>
+              <th class="border border-slate-400 py-1 px-2 w-20" title="이전 휴게 종료부터 현재 휴게 시작까지의 시간 간격">휴게간격</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 탭 2: 상담사 명단 관리 -->
+    <div id="tabEmployees" class="bg-white border border-slate-300 rounded-lg shadow-sm p-6 hidden">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-slate-800">상담사 목록 및 자리번호 · 근무분류 관리</h3>
+        <button type="button" onclick="openEmpForm('NEW')" class="px-4 py-2 rounded bg-[#165a72] hover:bg-[#1c6e8c] text-white text-sm font-bold shadow-sm">
+          + 상담사 신규 등록
+        </button>
+      </div>
+
+      <table class="w-full border-collapse text-sm text-center border border-slate-400">
+        <thead>
+          <tr class="bg-slate-200 font-bold text-slate-800">
+            <th class="border border-slate-400 py-2.5 px-3">상담사 ID</th>
+            <th class="border border-slate-400 py-2.5 px-3">상담사명</th>
+            <th class="border border-slate-400 py-2.5 px-3">소속</th>
+            <th class="border border-slate-400 py-2.5 px-3">자리번호</th>
+            <th class="border border-slate-400 py-2.5 px-3">근무분류</th>
+            <th class="border border-slate-400 py-2.5 px-3">관리</th>
+          </tr>
+        </thead>
+        <tbody id="empManageTableBody"></tbody>
+      </table>
+
+      <!-- 상담사 등록/수정 폼 -->
+      <form id="empEditForm" onsubmit="saveEmployee(event)" class="mt-6 bg-slate-50 border border-slate-300 rounded-lg p-5 hidden">
+        <h4 id="empFormTitle" class="font-bold text-slate-800 mb-4">상담사 등록</h4>
+        <input type="hidden" id="empOriginalId" value="" />
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">상담사 ID</label>
+            <input id="formEmpId" type="text" required placeholder="예: 25120101" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">상담사명</label>
+            <input id="formEmpName" type="text" required placeholder="예: 홍성진" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">소속</label>
+            <input id="formEmpDept" type="text" value="신세계 주차통합센터" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">자리번호</label>
+            <input id="formEmpSeat" type="text" required placeholder="예: 2005" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">근무분류</label>
+            <select id="formEmpShift" class="w-full border border-slate-300 rounded px-3 py-2 text-sm bg-white">
+              <option value="오전">오전 (10:00 ~ 19:00)</option>
+              <option value="석간">석간 (13:00 ~ 22:00)</option>
+            </select>
+          </div>
+        </div>
+        <div class="mt-4 flex justify-end gap-2">
+          <button type="button" onclick="closeEmpForm()" class="px-4 py-2 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-semibold">
+            취소
+          </button>
+          <button type="submit" class="px-5 py-2 rounded bg-[#165a72] hover:bg-[#1c6e8c] text-white text-sm font-bold">
+            저장하기
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let employees = [];
+    let todayDate = '2026-11-28';
+    let selectedFilterEmpId = 'ALL';
+    let statsDates = ['2026-11-28'];
+    let statsRecordsByDate = {};
+    let currentTableRows = [];
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed top-5 right-5 z-50 px-5 py-3 rounded-lg shadow-lg text-white font-bold transition-all ${
+        isError ? 'bg-rose-600' : 'bg-[#0e6b8a]'
+      }`;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 3200);
+    }
+
+    function timeToSec(timeStr) {
+      if (!timeStr) return null;
+      const parts = String(timeStr).trim().split(':').map(Number);
+      if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+      return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
+    }
+
+    function evalClockIn(timeStr, shiftType) {
+      if (!timeStr) return '';
+      const sec = timeToSec(timeStr);
+      if (sec === null) return '';
+      const limit = shiftType === '석간' ? 13 * 3600 : 10 * 3600;
+      return sec <= limit ? 'blue' : 'red';
+    }
+
+    function evalClockOut(timeStr, shiftType) {
+      if (!timeStr) return '';
+      const sec = timeToSec(timeStr);
+      if (sec === null) return '';
+      const limit = shiftType === '석간' ? 22 * 3600 : 19 * 3600;
+      return sec >= limit ? 'blue' : 'red';
+    }
+
+    function evalMeal(meal) {
+      if (!meal || !meal.startTime) return '';
+      return Number(meal.durationMin ?? 0) <= 60 ? 'blue' : 'red';
+    }
+
+    function evalRest(rest) {
+      if (!rest || !rest.startTime) return '';
+      return Number(rest.durationMin ?? 0) < 10 ? 'blue' : 'red';
+    }
+
+    function getStatusClass(status) {
+      if (status === 'blue') return 'cell-blue';
+      if (status === 'red') return 'cell-red';
+      return '';
+    }
+
+    function switchTab(tab) {
+      const isStats = tab === 'stats';
+      document.getElementById('tabStats').classList.toggle('hidden', !isStats);
+      document.getElementById('tabEmployees').classList.toggle('hidden', isStats);
+      document.getElementById('tabBtnStats').className = isStats
+        ? 'px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow'
+        : 'px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300';
+      document.getElementById('tabBtnEmployees').className = !isStats
+        ? 'px-5 py-2.5 rounded font-bold text-sm bg-[#165a72] text-white shadow'
+        : 'px-5 py-2.5 rounded font-bold text-sm bg-slate-200 text-slate-700 hover:bg-slate-300';
+      if (!isStats) renderEmpManageTable();
+    }
+
+    function renderEmpFilterButtons() {
+      const container = document.getElementById('empFilterButtons');
+      const allActive = selectedFilterEmpId === 'ALL';
+      let html = `
+        <span class="px-4 py-2 bg-[#165a72] text-white font-bold text-sm rounded">상담사</span>
+        <button type="button" onclick="selectFilterEmp('ALL')" class="px-4 py-2 rounded font-bold text-sm border transition-all ${
+          allActive ? 'bg-[#279fda] text-white border-[#1b75a3] ring-2 ring-sky-200' : 'bg-[#165a72] text-white/90 hover:bg-[#1c6e8c] border-[#104457]'
+        }">전체</button>
+      `;
+      for (const emp of employees) {
+        const active = selectedFilterEmpId === emp.empId;
+        html += `
+          <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-4 py-2 rounded font-bold text-sm border transition-all ${
+            active ? 'bg-[#279fda] text-white border-[#1b75a3] ring-2 ring-sky-200' : 'bg-[#165a72] text-white/90 hover:bg-[#1c6e8c] border-[#104457]'
+          }">${emp.name}</button>
+        `;
+      }
+      container.innerHTML = html;
+    }
+
+    function selectFilterEmp(empId) {
+      selectedFilterEmpId = empId;
+      renderEmpFilterButtons();
+      renderStatsTable();
+    }
+
+    async function initAdmin() {
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'init' }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          employees = data.employees || [];
+          todayDate = data.serverDate || '2026-11-28';
+          document.getElementById('startDateInput').value = todayDate;
+          document.getElementById('endDateInput').value = todayDate;
+          await fetchStats();
+        }
+      } catch (e) {
+        console.error('Admin init error:', e);
+      }
+    }
+
+    async function fetchStats() {
+      const sDate = document.getElementById('startDateInput').value || todayDate;
+      const eDate = document.getElementById('endDateInput').value || sDate;
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'query_stats',
+            startDate: sDate,
+            endDate: eDate,
+          }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          statsDates = data.dates || [sDate];
+          statsRecordsByDate = data.recordsByDate || {};
+          if (Array.isArray(data.employees)) {
+            employees = data.employees;
+          }
+          renderEmpFilterButtons();
+          renderStatsTable();
+          renderEmpManageTable();
+        }
+      } catch (e) {
+        console.error('Stats fetch error:', e);
+      }
+    }
+
+    function renderStatsTable() {
+      const sDate = (document.getElementById('startDateInput').value || todayDate).replace(/-/g, '/');
+      const eDate = (document.getElementById('endDateInput').value || todayDate).replace(/-/g, '/');
+      document.getElementById('statPeriodText').textContent = `기간 : ${sDate}부터 ${eDate}까지`;
+
+      const filterEmp = employees.find((e) => e.empId === selectedFilterEmpId);
+      const workerName = filterEmp ? filterEmp.name : '전체';
+      document.getElementById('statWorkerText').textContent = `작업자 : ${workerName}`;
+
+      const targetEmps =
+        selectedFilterEmpId === 'ALL'
+          ? employees
+          : employees.filter((e) => e.empId === selectedFilterEmpId);
+
+      const rows = [];
+      for (const d of statsDates) {
+        const dayMap = statsRecordsByDate[d] || {};
+        for (const emp of targetEmps) {
+          const rec = dayMap[emp.empId];
+          const meals = Array.isArray(rec?.meals) ? rec.meals : [];
+          const rests = Array.isArray(rec?.rests) ? rec.rests : [];
+          const maxLines = Math.max(1, meals.length, rests.length);
+
+          for (let i = 0; i < maxLines; i++) {
+            const first = i === 0;
+            const meal = meals[i] || null;
+            const rest = rests[i] || null;
+            const prevRest = i > 0 ? rests[i - 1] : null;
+
+            // 첫 번째 휴게는 출근시간 ~ 첫 휴게 시작, 이후 휴게는 이전 휴게 끝 ~ 현재 휴게 시작 시간 간격 계산 (시/분 표시)
+            let restGapText = '';
+            const baseTimeStr = i === 0 ? rec?.clockInTime : prevRest?.endTime;
+            if (rest && rest.startTime && baseTimeStr) {
+              const baseSec = timeToSec(baseTimeStr);
+              const curStartSec = timeToSec(rest.startTime);
+              if (baseSec !== null && curStartSec !== null) {
+                let diffSec = curStartSec - baseSec;
+                if (diffSec < 0) diffSec += 24 * 3600;
+                const totalMin = Math.round(diffSec / 60);
+                const h = Math.floor(totalMin / 60);
+                const m = totalMin % 60;
+                restGapText = h > 0 ? `${h}시간 ${m}분` : `${m}분`;
+              }
+            }
+
+            const inStatus = first ? evalClockIn(rec?.clockInTime, emp.shiftType) : '';
+            const outStatus = first ? evalClockOut(rec?.clockOutTime, emp.shiftType) : '';
+            const mStatus = meal ? evalMeal(meal) : '';
+            const rStatus = rest ? evalRest(rest) : '';
+
+            rows.push({
+              empId: first ? emp.empId : '',
+              empName: first ? emp.name : '',
+              inDate: first ? rec?.clockInDate || d : '',
+              outDate: first ? rec?.clockOutDate || d : '',
+              inTime: first ? rec?.clockInTime || '' : '',
+              outTime: first ? rec?.clockOutTime || '' : '',
+              inStatus,
+              outStatus,
+              mStart: meal?.startTime || '',
+              mEnd: meal?.endTime || '',
+              mDur: meal?.startTime ? (meal.endTime ? `${meal.durationMin}분` : '진행중') : '',
+              mStatus,
+              rStart: rest?.startTime || '',
+              rEnd: rest?.endTime || '',
+              rDur: rest?.startTime ? (rest.endTime ? `${rest.durationMin}분` : '진행중') : '',
+              rGap: restGapText,
+              rStatus,
+            });
+          }
+        }
+      }
+
+      currentTableRows = rows;
+      const tbody = document.getElementById('statsTableBody');
+      tbody.innerHTML = rows
+        .map(
+          (r) => `
+        <tr class="h-7 border-b border-slate-300">
+          <td class="border border-slate-300 px-2 font-mono">${r.empId}</td>
+          <td class="border border-slate-300 px-2 font-semibold">${r.empName}</td>
+          <td class="border border-slate-300 px-2 font-mono">${r.inDate}</td>
+          <td class="border border-slate-300 px-2 font-mono">${r.outDate}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.inStatus)}">${r.inTime}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.outStatus)}">${r.outTime}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mEnd}</td>
+          <td class="border border-slate-300 px-2 ${getStatusClass(r.mStatus)}">${r.mDur}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rStart}</td>
+          <td class="border border-slate-300 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rEnd}</td>
+          <td class="border border-slate-300 px-2 ${getStatusClass(r.rStatus)}">${r.rDur}</td>
+          <td class="border border-slate-300 px-2 font-semibold text-slate-700 bg-slate-50/70">${r.rGap}</td>
+        </tr>
+      `
+        )
+        .join('');
+    }
+
+    function downloadExcel() {
+      const sDate = document.getElementById('startDateInput').value || todayDate;
+      const eDate = document.getElementById('endDateInput').value || sDate;
+      const periodText = document.getElementById('statPeriodText').textContent;
+      const workerText = document.getElementById('statWorkerText').textContent;
+
+      const styleFor = (st) => {
+        if (st === 'blue') return 'background-color:#CFE2F3; color:#073763; font-weight:bold;';
+        if (st === 'red') return 'background-color:#F4CCCC; color:#990000; font-weight:bold;';
+        return '';
+      };
+
+      const trs = currentTableRows
+        .map(
+          (r) => `
+        <tr>
+          <td style="border:1px solid #888; text-align:center; mso-number-format:'\\@';">${r.empId}</td>
+          <td style="border:1px solid #888; text-align:center;">${r.empName}</td>
+          <td style="border:1px solid #888; text-align:center;">${r.inDate}</td>
+          <td style="border:1px solid #888; text-align:center;">${r.outDate}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.inStatus)}">${r.inTime}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.outStatus)}">${r.outTime}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mStart}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mEnd}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.mStatus)}">${r.mDur}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rStart}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rEnd}</td>
+          <td style="border:1px solid #888; text-align:center; ${styleFor(r.rStatus)}">${r.rDur}</td>
+          <td style="border:1px solid #888; text-align:center; font-weight:bold;">${r.rGap || ''}</td>
+        </tr>`
+        )
+        .join('');
+
+      const html = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head><meta charset="UTF-8"></head>
+        <body>
+          <table style="border-collapse:collapse; font-family:'맑은 고딕',sans-serif; font-size:11pt;">
+            <tr><td colspan="13" style="font-size:16pt; font-weight:bold; text-align:center; height:36px;">근태 관리 통계</td></tr>
+            <tr><td colspan="13"></td></tr>
+            <tr><td colspan="13" style="font-weight:bold;">구분 : 신세계 주차 통합 센터</td></tr>
+            <tr>
+              <td colspan="3" style="font-weight:bold;">${periodText}</td>
+              <td colspan="10" style="font-weight:bold;">${workerText}</td>
+            </tr>
+            <tr><td colspan="13"></td></tr>
+            <tr style="background-color:#D9E1F2; font-weight:bold; text-align:center;">
+              <td rowspan="2" style="border:1px solid #555;">상담사ID</td>
+              <td rowspan="2" style="border:1px solid #555;">상담사명</td>
+              <td rowspan="2" style="border:1px solid #555;">일</td>
+              <td rowspan="2" style="border:1px solid #555;">일</td>
+              <td rowspan="2" style="border:1px solid #555;">출근시간</td>
+              <td rowspan="2" style="border:1px solid #555;">퇴근시간</td>
+              <td colspan="3" style="border:1px solid #555;">식사시간</td>
+              <td colspan="4" style="border:1px solid #555;">휴계시간</td>
+            </tr>
+            <tr style="background-color:#D9E1F2; font-weight:bold; text-align:center;">
+              <td style="border:1px solid #555;">시작</td>
+              <td style="border:1px solid #555;">끝</td>
+              <td style="border:1px solid #555;">시간</td>
+              <td style="border:1px solid #555;">시작</td>
+              <td style="border:1px solid #555;">끝</td>
+              <td style="border:1px solid #555;">시간</td>
+              <td style="border:1px solid #555;">휴게간격</td>
+            </tr>
+            ${trs}
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `신세계_주차통합센터_근태관리_${sDate}_${eDate}.xls`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function renderEmpManageTable() {
+      const tbody = document.getElementById('empManageTableBody');
+      tbody.innerHTML = employees
+        .map(
+          (emp) => `
+        <tr class="hover:bg-slate-50">
+          <td class="border border-slate-300 py-2 px-3 font-mono font-semibold">${emp.empId}</td>
+          <td class="border border-slate-300 py-2 px-3 font-bold">${emp.name}</td>
+          <td class="border border-slate-300 py-2 px-3">${emp.department}</td>
+          <td class="border border-slate-300 py-2 px-3 font-mono font-bold text-[#165a72]">${emp.seatNo}</td>
+          <td class="border border-slate-300 py-2 px-3">
+            <span class="px-2.5 py-0.5 rounded text-xs font-bold ${
+              emp.shiftType === '오전' ? 'bg-sky-100 text-sky-800' : 'bg-indigo-100 text-indigo-800'
+            }">${emp.shiftType}</span>
+          </td>
+          <td class="border border-slate-300 py-2 px-3 space-x-1">
+            <button type="button" onclick="openEmpForm('${emp.empId}')" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">수정</button>
+            <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">삭제</button>
+          </td>
+        </tr>
+      `
+        )
+        .join('');
+    }
+
+    function openEmpForm(mode) {
+      const form = document.getElementById('empEditForm');
+      form.classList.remove('hidden');
+      if (mode === 'NEW') {
+        document.getElementById('empFormTitle').textContent = '신규 상담사 등록';
+        document.getElementById('empOriginalId').value = '';
+        document.getElementById('formEmpId').value = '';
+        document.getElementById('formEmpName').value = '';
+        document.getElementById('formEmpDept').value = '신세계 주차통합센터';
+        document.getElementById('formEmpSeat').value = '';
+        document.getElementById('formEmpShift').value = '오전';
+      } else {
+        const emp = employees.find((e) => e.empId === mode);
+        if (!emp) return;
+        document.getElementById('empFormTitle').textContent = `상담사 정보 수정 (${emp.name})`;
+        document.getElementById('empOriginalId').value = emp.empId;
+        document.getElementById('formEmpId').value = emp.empId;
+        document.getElementById('formEmpName').value = emp.name;
+        document.getElementById('formEmpDept').value = emp.department;
+        document.getElementById('formEmpSeat').value = emp.seatNo;
+        document.getElementById('formEmpShift').value = emp.shiftType;
+      }
+    }
+
+    function closeEmpForm() {
+      document.getElementById('empEditForm').classList.add('hidden');
+    }
+
+    async function saveEmployee(e) {
+      e.preventDefault();
+      const originalEmpId = document.getElementById('empOriginalId').value || null;
+      const employee = {
+        empId: document.getElementById('formEmpId').value.trim(),
+        name: document.getElementById('formEmpName').value.trim(),
+        department: document.getElementById('formEmpDept').value.trim(),
+        seatNo: document.getElementById('formEmpSeat').value.trim(),
+        shiftType: document.getElementById('formEmpShift').value,
+      };
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_employee',
+            originalEmpId,
+            employee,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '저장 실패', true);
+          return;
+        }
+        employees = data.employees || [];
+        closeEmpForm();
+        renderEmpManageTable();
+        renderEmpFilterButtons();
+        renderStatsTable();
+        showToast('상담사 정보가 저장되었습니다.');
+      } catch {
+        showToast('서버 통신 오류가 발생했습니다.', true);
+      }
+    }
+
+    async function deleteEmployee(empId, name) {
+      if (!window.confirm(`'${name} (${empId})' 상담사를 삭제하시겠습니까?`)) return;
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'delete_employee',
+            empId,
+          }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          employees = data.employees || [];
+          renderEmpManageTable();
+          renderEmpFilterButtons();
+          renderStatsTable();
+          showToast('삭제되었습니다.');
+        }
+      } catch {
+        showToast('삭제 중 오류가 발생했습니다.', true);
+      }
+    }
+
+    initAdmin();
+  </script>
+</body>
+</html>
