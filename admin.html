@@ -842,7 +842,7 @@
           <td class="border-r border-slate-200 py-3 px-3 font-bold text-slate-900">${emp.name}</td>
           <td class="border-r border-slate-200 py-3 px-3 text-slate-600">${emp.department}</td>
           <td class="border-r border-slate-200 py-3 px-3">
-            <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">${emp.seatNo}번</span>
+            <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">${emp.seatNo}</span>
           </td>
           <td class="border-r border-slate-200 py-3 px-3">
             <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${
@@ -945,7 +945,7 @@
     function resetEmployeeLock(empId, name, seatNo) {
       openPinConfirmModal(
         '자리 PC 설정 초기화',
-        `<strong>${name} (${seatNo}번 자리)</strong> 상담사의 PC 설정 잠금을 해제하고 초기(미설정) 상태로 되돌립니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        `<strong>${name} (자리 ${seatNo})</strong> 상담사의 PC 설정 잠금을 해제하고 초기(미설정) 상태로 되돌립니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
         async (confirmPin) => {
           try {
             const resp = await fetch('/api/attendance', {
@@ -965,7 +965,7 @@
             }
             employees = data.employees || [];
             renderEmpManageTable();
-            showToast(`${name} (${seatNo}번 자리) 설정이 초기화되었습니다.`);
+            showToast(`${name} (자리 ${seatNo}) 설정이 초기화되었습니다.`);
           } catch {
             showToast('초기화 중 서버 오류가 발생했습니다.', true);
           }

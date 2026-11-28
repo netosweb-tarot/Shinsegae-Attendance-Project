@@ -525,7 +525,7 @@ export default async function handler(req, res) {
       // 이미 다른 PC에서 잠금(lockToken)된 자리인지 확인
       if (idx !== -1 && employees[idx].lockToken && employees[idx].lockToken !== clientLockToken) {
         return res.status(403).json({
-          error: `${seatNoStr}번 자리는 이미 설정이 완료되어 잠금 상태입니다. 변경이 필요하면 관리자에게 [설정 초기화]를 요청해 주세요.`,
+          error: `자리 ${seatNoStr}은(는) 이미 설정이 완료되어 잠금 상태입니다. 변경이 필요하면 관리자에게 [설정 초기화]를 요청해 주세요.`,
         });
       }
 

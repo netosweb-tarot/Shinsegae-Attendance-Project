@@ -472,8 +472,8 @@
             .map((emp) => {
               const isDisabled = !isMonitorMode && emp.lockToken && (!cur || cur.seatNo !== emp.seatNo);
               const label = isMonitorMode
-                ? `${emp.seatNo}번 (${emp.name})`
-                : `${emp.seatNo}번${emp.lockToken && (!cur || cur.seatNo !== emp.seatNo) ? ' (설정됨)' : ''}`;
+                ? `${emp.seatNo} (${emp.name})`
+                : `${emp.seatNo}${emp.lockToken && (!cur || cur.seatNo !== emp.seatNo) ? ' (설정됨)' : ''}`;
               return `<option value="${emp.seatNo}" ${isDisabled ? 'disabled' : ''} ${
                 cur && String(cur.seatNo) === String(emp.seatNo) ? 'selected' : ''
               }>${label}</option>`;
@@ -495,7 +495,7 @@
       if (cur) {
         const shiftHours = cur.shiftType === '오전' ? '10:00~19:00' : '13:00~22:00';
         infoEl.innerHTML = `
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리 <strong class="text-slate-900">${cur.seatNo}번</strong></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리 <strong class="text-slate-900">${cur.seatNo}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">사번 <strong class="text-slate-900 font-mono">${cur.empId}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">상담사 <strong class="text-sky-700">${cur.name}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">${cur.shiftType} <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
@@ -531,7 +531,7 @@
         localStorage.setItem('ssg_monitor_seat', trimmed);
         renderEmpHeaderInfo();
         renderPunchButtons();
-        showToast(`모니터링 자리가 [${trimmed}번 - ${foundEmp.name}] 상담사로 전환되었습니다.`);
+        showToast(`모니터링 자리가 [${trimmed} - ${foundEmp.name}] 상담사로 전환되었습니다.`);
         return;
       }
 
@@ -771,7 +771,7 @@
             // 모니터링 모드에서는 이미 설정된 자리도 모두 선택 가능
             const isDisabled = !isMonitorMode && emp.lockToken;
             const lockedMark = !isMonitorMode && emp.lockToken ? ' (이미 설정됨)' : ` (${emp.name})`;
-            return `<option value="${emp.seatNo}" ${isDisabled ? 'disabled' : ''}>${emp.seatNo}번${lockedMark}</option>`;
+            return `<option value="${emp.seatNo}" ${isDisabled ? 'disabled' : ''}>${emp.seatNo}${lockedMark}</option>`;
           })
           .join('');
 
@@ -837,12 +837,12 @@
         closeSettingsModal();
         renderEmpHeaderInfo();
         renderPunchButtons();
-        showToast(`모니터링 자리가 [${newSeat}번 - ${newName}] 상담사로 전환되었습니다.`);
+        showToast(`모니터링 자리가 [${newSeat} - ${newName}] 상담사로 전환되었습니다.`);
         return;
       }
 
       const confirmLock = window.confirm(
-        `[자리번호: ${newSeat}번 / 상담사: ${newName}]\n\n한 번 설정을 저장하면 이후에는 직접 변경할 수 없습니다.\n입력하신 정보로 고정하시겠습니까?`
+        `[자리번호: ${newSeat} / 상담사: ${newName}]\n\n한 번 설정을 저장하면 이후에는 직접 변경할 수 없습니다.\n입력하신 정보로 고정하시겠습니까?`
       );
       if (!confirmLock) return;
 
@@ -876,7 +876,7 @@
         closeSettingsModal();
         renderEmpHeaderInfo();
         renderPunchButtons();
-        showToast(`자리(${newSeat}번 - ${newName}) 설정이 완료되어 고정되었습니다.`);
+        showToast(`자리(${newSeat} - ${newName}) 설정이 완료되어 고정되었습니다.`);
       } catch {
         showToast('서버 통신 오류가 발생했습니다.', true);
       }
