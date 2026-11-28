@@ -540,18 +540,18 @@
           ? employees
           : employees.filter((e) => e.empId === selectedFilterEmpId);
 
-      // 가장 최근 날짜부터 내림차순 정렬 (예: 2026-11-28 -> 2026-11-27 -> ...)
-      const descDates = [...statsDates].sort((a, b) => b.localeCompare(a));
-      const isMultiDay = descDates.length > 1;
+      // 참고 PDF와 동일하게 과거일 -> 최신일(오름차순) 정렬 (예: 2026-10-01 -> 2026-10-02 -> ...)
+      const ascDates = [...statsDates].sort((a, b) => a.localeCompare(b));
+      const isMultiDay = ascDates.length > 1;
 
-      // PDF 참고 양식: 상담사별 블록으로 나누고, 각 상담사 블록 안에서 최근 날짜순으로 배열
+      // PDF 참고 양식: 상담사별 블록으로 나누고, 각 상담사 블록 안에서 날짜 오름차순(과거일 -> 최신일) 배열
       const rows = [];
       let empBlockCount = 0;
 
       for (const emp of targetEmps) {
         const empRows = [];
 
-        for (const d of descDates) {
+        for (const d of ascDates) {
           const dayMap = statsRecordsByDate[d] || {};
           const rec = dayMap[emp.empId];
           const meals = Array.isArray(rec?.meals) ? rec.meals : [];
@@ -621,8 +621,8 @@
         }
 
         // 여러 날짜 조회인데 해당 상담사의 출근 기록이 한 건도 없을 때는 최신 날짜 기준 빈 1행 표시
-        if (empRows.length === 0 && descDates.length > 0) {
-          const latestD = descDates[0];
+        if (empRows.length === 0 && ascDates.length > 0) {
+          const latestD = ascDates[ascDates.length - 1];
           empRows.push({
             isSeparator: false,
             isFirst: true,
