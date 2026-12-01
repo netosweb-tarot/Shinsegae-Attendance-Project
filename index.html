@@ -816,15 +816,15 @@
 
           summaryEl.innerHTML = `
             <div class="flex items-center h-6">
-              <span class="font-bold text-slate-500 mr-1.5">출근</span>
+              <span class="font-extrabold text-orange-600 mr-2.5">출근</span>
               <strong class="font-mono text-slate-800">${rec.clockInTime || '-'}</strong>
             </div>
-            <div class="flex items-start gap-2">
-              <span class="font-bold text-slate-500 leading-6">식사</span>
+            <div class="flex items-start gap-3">
+              <span class="font-extrabold text-orange-600 leading-6">식사</span>
               <div class="flex flex-col gap-1.5">${mealText}</div>
             </div>
-            <div class="flex items-start gap-2">
-              <span class="font-bold text-slate-500 leading-6">휴게</span>
+            <div class="flex items-start gap-3">
+              <span class="font-extrabold text-orange-600 leading-6">휴게</span>
               <div class="flex flex-col gap-1.5">${restText}</div>
             </div>
           `;
