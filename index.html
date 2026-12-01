@@ -566,7 +566,7 @@
       }
 
       if (cur) {
-        const shiftHours = cur.shiftType === '오전' ? '10:00~19:00' : '13:00~22:00';
+        const shiftHours = cur.shiftType === '오전' ? '10:00 ~ 19:00' : '13:00 ~ 22:00';
         infoEl.innerHTML = `
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리<strong class="ml-1.5 text-slate-900 font-bold">${cur.seatNo}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">사번<strong class="ml-1.5 text-slate-900 font-bold">${cur.empId}</strong></span>
@@ -791,8 +791,8 @@
                 .map((m) => {
                   const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '시간초과') : '';
                   const durText = m.endTime ? `(${m.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[125px_42px_56px] items-center gap-1">
-                    <strong class="font-mono text-left text-slate-800">${m.startTime}~${m.endTime || '진행중'}</strong>
+                  return `<div class="grid grid-cols-[142px_42px_56px] items-center gap-1">
+                    <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
                     <div class="flex justify-center">${badge}</div>
                   </div>`;
@@ -805,8 +805,8 @@
                 .map((r) => {
                   const badge = r.endTime ? makeBadge(evalRest(r), '정상', '시간초과') : '';
                   const durText = r.endTime ? `(${r.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[125px_42px_56px] items-center gap-1">
-                    <strong class="font-mono text-left text-slate-800">${r.startTime}~${r.endTime || '진행중'}</strong>
+                  return `<div class="grid grid-cols-[142px_42px_56px] items-center gap-1">
+                    <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
                     <div class="flex justify-center">${badge}</div>
                   </div>`;
@@ -1014,7 +1014,7 @@
       if (found) {
         document.getElementById('setEmpName').value = found.name;
         document.getElementById('setEmpId').value = found.empId;
-        const shiftHours = found.shiftType === '오전' ? '오전 (10:00~19:00)' : '석간 (13:00~22:00)';
+        const shiftHours = found.shiftType === '오전' ? '오전 (10:00 ~ 19:00)' : '석간 (13:00 ~ 22:00)';
         document.getElementById('setShiftType').value = shiftHours;
       } else {
         document.getElementById('setEmpName').value = '';
