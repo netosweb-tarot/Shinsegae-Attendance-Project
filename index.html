@@ -137,7 +137,7 @@
       <div class="header-bright px-7 py-6 relative">
         <div class="flex items-center justify-between gap-4">
           <div>
-            <!-- 신세계 공식 로고 배지 -->
+            <!-- 신세계 공식 로고 배지 + 프로그램 버전 표시 -->
             <div class="inline-flex items-center gap-2.5 mb-2">
               <img
                 src="/shinsegae-logo.png?v=2"
@@ -146,6 +146,7 @@
                 onerror="this.style.display='none'"
               />
               <span class="text-xs font-bold tracking-widest text-rose-600/80 uppercase">PARKING CONTROL CENTER</span>
+              <span id="appVersionBadge" class="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shadow-2xs">v1.1.0</span>
             </div>
             <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">
               신세계 주차통합센터 근태 관리
@@ -1097,6 +1098,17 @@
       } catch (e) {
         console.error('Init error:', e);
       }
+      // 서버 최신 버전 정보 로드하여 상단 버전 배지에 반영
+      try {
+        const vResp = await fetch('/version.json?t=' + Date.now());
+        if (vResp.ok) {
+          const vData = await vResp.json();
+          const badge = document.getElementById('appVersionBadge');
+          if (badge && vData?.version) {
+            badge.textContent = `v${vData.version}`;
+          }
+        }
+      } catch {}
     }
 
     // 5초마다 서버의 최신 출퇴근/식사/휴게 상태 동기화

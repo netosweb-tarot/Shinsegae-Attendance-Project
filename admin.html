@@ -128,6 +128,7 @@
               onerror="this.style.display='none'"
             />
             <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-600/80 uppercase">ADMINISTRATION</span>
+            <span id="adminVersionBadge" class="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shadow-2xs">v1.1.0</span>
           </div>
           <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
             신세계 주차통합센터 <span class="text-sky-600 font-bold text-lg sm:text-2xl ml-0.5">관리자</span>
@@ -535,6 +536,16 @@
       } catch (e) {
         console.error('Admin init error:', e);
       }
+      try {
+        const vResp = await fetch('/version.json?t=' + Date.now());
+        if (vResp.ok) {
+          const vData = await vResp.json();
+          const badge = document.getElementById('adminVersionBadge');
+          if (badge && vData?.version) {
+            badge.textContent = `v${vData.version}`;
+          }
+        }
+      } catch {}
     }
 
     async function fetchStats() {
