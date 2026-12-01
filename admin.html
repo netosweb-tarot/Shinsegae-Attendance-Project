@@ -593,9 +593,8 @@
 
       // 참고 PDF와 동일하게 과거일 -> 최신일(오름차순) 정렬 (예: 2026-10-01 -> 2026-10-02 -> ...)
       const ascDates = [...statsDates].sort((a, b) => a.localeCompare(b));
-      const isMultiDay = ascDates.length > 1;
 
-      // PDF 참고 양식: 상담사별 블록으로 나누고, 각 상담사 블록 안에서 날짜 오름차순(과거일 -> 최신일) 배열
+      // PDF 참고 양식: 출근/근태 기록이 있는 상담사와 날짜만 표시 (휴무일/미출근 빈 행 완전 제외)
       const rows = [];
       let empBlockCount = 0;
 
@@ -611,8 +610,8 @@
             rec && (rec.clockInTime || rec.clockOutTime || meals.length > 0 || rests.length > 0)
           );
 
-          // 여러 날짜 기간 검색 시 기록이 없는 빈 날짜는 생략하되, 해당 상담사의 기간 내 기록이 전혀 없으면 최신일 1행은 표시
-          if (isMultiDay && !hasRecord) {
+          // 휴무일이거나 출근(근태) 데이터가 없는 날짜는 표시하지 않음
+          if (!hasRecord) {
             continue;
           }
 
@@ -667,35 +666,6 @@
           }
         }
 
-        // 여러 날짜 조회인데 해당 상담사의 출근 기록이 한 건도 없을 때는 최신 날짜 기준 빈 1행 표시
-        if (empRows.length === 0 && ascDates.length > 0) {
-          const latestD = ascDates[ascDates.length - 1];
-          empRows.push({
-            isSeparator: false,
-            isFirst: true,
-            hasRecord: false,
-            targetDate: latestD,
-            rawEmpId: emp.empId,
-            rawEmpName: emp.name,
-            empId: emp.empId,
-            empName: emp.name,
-            workDate: latestD,
-            inTime: '',
-            outTime: '',
-            inStatus: '',
-            outStatus: '',
-            mStart: '',
-            mEnd: '',
-            mDur: '',
-            mStatus: '',
-            rStart: '',
-            rEnd: '',
-            rDur: '',
-            rGap: '',
-            rStatus: '',
-          });
-        }
-
         if (empRows.length > 0) {
           // PDF처럼 이전 상담사 블록과 다음 상담사 블록 사이에 구분 여백 행 삽입
           if (empBlockCount > 0) {
@@ -708,12 +678,15 @@
 
       currentTableRows = rows;
       const tbody = document.getElementById('statsTableBody');
-      tbody.innerHTML = rows
-        .map((r) => {
-          if (r.isSeparator) {
-            return `<tr class="h-3.5 bg-slate-100/90 border-y-2 border-slate-300"><td colspan="13"></td></tr>`;
-          }
-          return `
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center text-sm text-slate-400">조회된 기간에 출근/근태 기록이 없습니다.</td></tr>`;
+      } else {
+        tbody.innerHTML = rows
+          .map((r) => {
+            if (r.isSeparator) {
+              return `<tr class="h-3.5 bg-slate-100/90 border-y-2 border-slate-300"><td colspan="13"></td></tr>`;
+            }
+            return `
         <tr class="h-8 hover:bg-slate-50/80 transition-colors">
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
@@ -736,8 +709,9 @@
           </td>
         </tr>
       `;
-        })
-        .join('');
+          })
+          .join('');
+      }
 
       // 모바일 전용 카드 뷰 렌더링 (상담사별 · 날짜별 그룹화)
       const mobileCardsEl = document.getElementById('mobileStatsCards');
@@ -769,7 +743,10 @@
           }
         }
 
-        mobileCardsEl.innerHTML = cardGroups
+        if (cardGroups.length === 0) {
+          mobileCardsEl.innerHTML = `<div class="py-10 text-center text-sm text-slate-400">조회된 기간에 출근/근태 기록이 없습니다.</div>`;
+        } else {
+          mobileCardsEl.innerHTML = cardGroups
           .map((g) => {
             const mealHtml =
               g.meals.length > 0
@@ -849,6 +826,7 @@
             `;
           })
           .join('');
+        }
       }
     }
 
@@ -1120,6 +1098,7 @@
             `;
           })
           .join('');
+        }
       }
     }
 
