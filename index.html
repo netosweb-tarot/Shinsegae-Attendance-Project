@@ -576,18 +576,24 @@
         `;
         if (btnSettings) {
           if (isMonitorMode) {
-            btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
-            btnSettings.innerHTML = `<span>⚙️ 자리 변경</span>`;
+            // 관리자 모니터링 모드에서는 다운리스트로 바로 자리를 바꾸므로 [⚙️ 자리 변경] 버튼 숨김
+            btnSettings.className = 'hidden';
           } else {
             btnSettings.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed shrink-0';
             btnSettings.innerHTML = `<span>🔒 자리 고정됨</span>`;
           }
         }
       } else {
-        infoEl.innerHTML = `<span class="text-slate-400 font-semibold">자리 미설정 — 우측에서 자리번호를 선택해 주세요</span>`;
+        infoEl.innerHTML = isMonitorMode
+          ? `<span class="text-slate-400 font-semibold">우측에서 모니터링할 자리번호를 선택해 주세요</span>`
+          : `<span class="text-slate-400 font-semibold">자리 미설정 — 우측 [초기 설정] 버튼을 눌러 정보를 입력해 주세요</span>`;
         if (btnSettings) {
-          btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
-          btnSettings.innerHTML = `<span>⚙️ 초기 설정</span>`;
+          if (isMonitorMode) {
+            btnSettings.className = 'hidden';
+          } else {
+            btnSettings.className = 'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all shadow-2xs shrink-0';
+            btnSettings.innerHTML = `<span>⚙️ 초기 설정</span>`;
+          }
         }
       }
     }
