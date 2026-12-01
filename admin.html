@@ -55,15 +55,10 @@
       color: #0369a1;
       border-color: #bae6fd;
     }
-    /* 표 셀 정상(청색) / 위반(적색) 세련된 파스텔 톤 */
-    .cell-blue {
-      background-color: #e0f2fe !important;
-      color: #0369a1 !important;
-      font-weight: 600;
-    }
-    .cell-red {
-      background-color: #fee2e2 !important;
-      color: #b91c1c !important;
+    /* 식사/휴게 규정 초과 시에만 주황색 배경 표시 (정상 및 출퇴근은 깔끔한 기본 흰색 배경) */
+    .cell-orange {
+      background-color: #ffedd5 !important;
+      color: #c2410c !important;
       font-weight: 700;
     }
   </style>
@@ -210,30 +205,18 @@
       <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-1">
         <div class="flex flex-wrap items-center gap-3 sm:gap-5">
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-            <strong class="text-slate-700">오전</strong> 10:00:00 출근 / 19:00:00 퇴근
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-            <strong class="text-slate-700">석간</strong> 13:00:00 출근 / 22:00:00 퇴근
-          </span>
-          <span class="inline-flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <strong class="text-slate-700">식사시간</strong> 60분 이하
+            <strong class="text-slate-700">식사시간 규정</strong> 1시간(60분) 이하
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            <strong class="text-slate-700">휴게시간</strong> 1회 10분 미만
+            <strong class="text-slate-700">휴게시간 규정</strong> 1회 10분 미만
           </span>
         </div>
         <div class="flex items-center gap-4 font-semibold">
-          <span class="inline-flex items-center gap-1.5 text-sky-800">
-            <span class="w-3.5 h-3.5 rounded bg-[#e0f2fe] border border-sky-300 inline-block"></span>
-            정상 (청색)
-          </span>
-          <span class="inline-flex items-center gap-1.5 text-rose-800">
-            <span class="w-3.5 h-3.5 rounded bg-[#fee2e2] border border-rose-300 inline-block"></span>
-            기준 초과/위반 (적색)
+          <span class="inline-flex items-center gap-1.5 text-orange-800">
+            <span class="w-3.5 h-3.5 rounded bg-[#ffedd5] border border-orange-300 inline-block"></span>
+            식사/휴게 시간 초과 (주황색 표시)
           </span>
         </div>
       </div>
@@ -399,35 +382,18 @@
       return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
     }
 
-    function evalClockIn(timeStr, shiftType) {
-      if (!timeStr) return '';
-      const sec = timeToSec(timeStr);
-      if (sec === null) return '';
-      const limit = shiftType === '석간' ? 13 * 3600 : 10 * 3600;
-      return sec <= limit ? 'blue' : 'red';
-    }
-
-    function evalClockOut(timeStr, shiftType) {
-      if (!timeStr) return '';
-      const sec = timeToSec(timeStr);
-      if (sec === null) return '';
-      const limit = shiftType === '석간' ? 22 * 3600 : 19 * 3600;
-      return sec >= limit ? 'blue' : 'red';
-    }
-
     function evalMeal(meal) {
-      if (!meal || !meal.startTime) return '';
-      return Number(meal.durationMin ?? 0) <= 60 ? 'blue' : 'red';
+      if (!meal || !meal.startTime || !meal.endTime) return '';
+      return Number(meal.durationMin ?? 0) > 60 ? 'orange' : '';
     }
 
     function evalRest(rest) {
-      if (!rest || !rest.startTime) return '';
-      return Number(rest.durationMin ?? 0) < 10 ? 'blue' : 'red';
+      if (!rest || !rest.startTime || !rest.endTime) return '';
+      return Number(rest.durationMin ?? 0) >= 10 ? 'orange' : '';
     }
 
     function getStatusClass(status) {
-      if (status === 'blue') return 'cell-blue';
-      if (status === 'red') return 'cell-red';
+      if (status === 'orange') return 'cell-orange';
       return '';
     }
 
@@ -588,8 +554,6 @@
               }
             }
 
-            const inStatus = first ? evalClockIn(rec?.clockInTime, emp.shiftType) : '';
-            const outStatus = first ? evalClockOut(rec?.clockOutTime, emp.shiftType) : '';
             const mStatus = meal ? evalMeal(meal) : '';
             const rStatus = rest ? evalRest(rest) : '';
 
@@ -605,8 +569,6 @@
               workDate: first ? rec?.clockInDate || d : '',
               inTime: first ? rec?.clockInTime || '' : '',
               outTime: first ? rec?.clockOutTime || '' : '',
-              inStatus,
-              outStatus,
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
               mDur: meal?.startTime ? (meal.endTime ? `${meal.durationMin}분` : '진행중') : '',
@@ -671,8 +633,8 @@
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
           <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.workDate}</td>
-          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.inStatus)}">${r.inTime}</td>
-          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.outStatus)}">${r.outTime}</td>
+          <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.inTime}</td>
+          <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.outTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mEnd}</td>
           <td class="border-r border-slate-200 px-2 ${getStatusClass(r.mStatus)}">${r.mDur}</td>
@@ -814,21 +776,15 @@
         }
       }
 
+      // 식사/휴게 규정 초과 시에만 주황색 배경 강조 (엑셀 PDF 참고 양식과 동일한 은은한 주황색 #FCE4D6)
       const applyStatusStyle = (cell, status) => {
-        if (status === 'blue') {
+        if (status === 'orange') {
           cell.fill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: 'FFE0F2FE' },
+            fgColor: { argb: 'FFFCE4D6' },
           };
-          cell.font = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF0369A1' } };
-        } else if (status === 'red') {
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFFEE2E2' },
-          };
-          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFC2410C' } };
         }
       };
 
@@ -865,8 +821,6 @@
           cell.border = thinBorder;
         }
 
-        applyStatusStyle(row.getCell(4), r.inStatus);
-        applyStatusStyle(row.getCell(5), r.outStatus);
         applyStatusStyle(row.getCell(6), r.mStatus);
         applyStatusStyle(row.getCell(7), r.mStatus);
         applyStatusStyle(row.getCell(8), r.mStatus);
