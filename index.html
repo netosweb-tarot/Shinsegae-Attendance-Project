@@ -791,10 +791,10 @@
                 .map((m) => {
                   const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '시간초과') : '';
                   const durText = m.endTime ? `(${m.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[142px_42px_56px] items-center gap-1">
+                  return `<div class="grid grid-cols-[142px_42px_64px] items-center gap-1.5">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-center">${badge}</div>
+                    <div class="flex justify-end pl-1.5">${badge}</div>
                   </div>`;
                 })
                 .join('')
@@ -805,10 +805,10 @@
                 .map((r) => {
                   const badge = r.endTime ? makeBadge(evalRest(r), '정상', '시간초과') : '';
                   const durText = r.endTime ? `(${r.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[142px_42px_56px] items-center gap-1">
+                  return `<div class="grid grid-cols-[142px_42px_64px] items-center gap-1.5">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-center">${badge}</div>
+                    <div class="flex justify-end pl-1.5">${badge}</div>
                   </div>`;
                 })
                 .join('')
