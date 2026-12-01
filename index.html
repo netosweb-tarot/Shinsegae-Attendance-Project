@@ -317,7 +317,6 @@
       <div class="header-bright px-6 py-4 flex items-center justify-between shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">✉️ 소원 수리 (건의 및 요청)</h3>
-          <p id="wishAuthorLabel" class="text-[11px] text-slate-500 mt-0.5">작성자 실명으로 관리자에게 전달됩니다.</p>
         </div>
         <button type="button" onclick="closeWishModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-1">✕</button>
       </div>
@@ -858,8 +857,6 @@
         openSettingsModal();
         return;
       }
-      document.getElementById('wishAuthorLabel').textContent =
-        `작성자: ${cur.name} (자리 ${cur.seatNo} / 사번 ${cur.empId}) — 실명으로 전달됩니다.`;
       document.getElementById('wishContentInput').value = '';
       updateWishCharCount('');
       const modal = document.getElementById('wishModal');
