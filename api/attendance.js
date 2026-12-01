@@ -692,7 +692,7 @@ export default async function handler(req, res) {
         empId: emp.empId,
         empName: emp.name,
         seatNo: emp.seatNo,
-        content: trimmedContent.slice(0, 2000),
+        content: trimmedContent.slice(0, 5000),
         createdDate: nowKst.dateStr,
         createdTime: nowKst.timeStr,
         status: 'NEW', // 'NEW' | 'CHECKED'
@@ -722,7 +722,7 @@ export default async function handler(req, res) {
       wishes[idx] = {
         ...wishes[idx],
         status: status || 'CHECKED',
-        adminReply: String(adminReply ?? wishes[idx].adminReply ?? '').trim().slice(0, 2000),
+        adminReply: String(adminReply ?? wishes[idx].adminReply ?? '').trim().slice(0, 5000),
         repliedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
       };
       await kvSet('ssg_att:wishes', wishes);
