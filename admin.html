@@ -126,31 +126,40 @@
           </h1>
         </div>
 
-        <!-- 상단 3개 탭 네비게이션 -->
-        <div class="flex flex-wrap items-center gap-2.5">
+        <!-- 상단 4개 탭 네비게이션 -->
+        <div class="flex flex-wrap items-center gap-2">
           <button
             id="tabBtnStats"
             type="button"
             onclick="switchTab('stats')"
-            class="px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active"
+            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active"
           >
-            📊 근태 관리 통계 (조회 / 엑셀)
+            📊 근태 관리 통계
           </button>
           <button
             id="tabBtnEmployees"
             type="button"
             onclick="switchTab('employees')"
-            class="px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
+            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
           >
-            👥 상담사 명단 관리
+            👥 상담사 명단
           </button>
           <button
             id="tabBtnMonitor"
             type="button"
             onclick="switchTab('monitor')"
-            class="px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
+            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
           >
-            🖥️ 실시간 자리별 모니터링
+            🖥️ 자리별 모니터링
+          </button>
+          <button
+            id="tabBtnWishes"
+            type="button"
+            onclick="switchTab('wishes')"
+            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive inline-flex items-center gap-1.5"
+          >
+            <span>✉️ 소원 수리함</span>
+            <span id="wishUnreadBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none">0</span>
           </button>
         </div>
       </div>
@@ -352,6 +361,31 @@
       ></iframe>
     </div>
 
+    <!-- 탭 4: 소원 수리함 (상담사 실명 건의 내역 확인 및 답변) -->
+    <div id="tabWishes" class="dashboard-card rounded-3xl p-6 sm:p-8 hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">✉️ 소원 수리함 (실명 건의 및 요청 내역)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">상담사들이 본인 PC 어플에서 보낸 건의·요청 사항을 확인하고 답변을 남길 수 있습니다.</p>
+        </div>
+        <button
+          type="button"
+          onclick="fetchWishes()"
+          class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all"
+        >
+          🔄 새로고침
+        </button>
+      </div>
+
+      <!-- 작성자 필터 칩 -->
+      <div id="wishFilterButtons" class="flex flex-wrap items-center gap-2 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4"></div>
+
+      <!-- 소원 수리 카드 목록 -->
+      <div id="adminWishList" class="space-y-4">
+        <p class="text-sm text-slate-400 text-center py-10">소원 수리 내역을 불러오는 중...</p>
+      </div>
+    </div>
+
   </div>
 
   <script>
@@ -397,24 +431,31 @@
       return '';
     }
 
+    let allWishes = [];
+    let selectedWishEmpId = 'ALL';
+
     function switchTab(tab) {
       const isStats = tab === 'stats';
       const isEmps = tab === 'employees';
       const isMonitor = tab === 'monitor';
+      const isWishes = tab === 'wishes';
 
       document.getElementById('tabStats').classList.toggle('hidden', !isStats);
       document.getElementById('tabEmployees').classList.toggle('hidden', !isEmps);
       document.getElementById('tabMonitor').classList.toggle('hidden', !isMonitor);
+      document.getElementById('tabWishes').classList.toggle('hidden', !isWishes);
 
-      const activeClass = 'px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active';
-      const inactiveClass = 'px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive';
+      const activeClass = 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active';
+      const inactiveClass = 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive';
 
       document.getElementById('tabBtnStats').className = isStats ? activeClass : inactiveClass;
       document.getElementById('tabBtnEmployees').className = isEmps ? activeClass : inactiveClass;
       document.getElementById('tabBtnMonitor').className = isMonitor ? activeClass : inactiveClass;
+      document.getElementById('tabBtnWishes').className = `${isWishes ? activeClass : inactiveClass} inline-flex items-center gap-1.5`;
 
       if (isEmps) renderEmpManageTable();
       if (isStats) fetchStats();
+      if (isWishes) fetchWishes();
     }
 
     function renderEmpFilterButtons() {
@@ -456,7 +497,7 @@
           todayDate = data.serverDate || '2026-11-28';
           document.getElementById('startDateInput').value = todayDate;
           document.getElementById('endDateInput').value = todayDate;
-          await fetchStats();
+          await Promise.all([fetchStats(), fetchWishes()]);
         }
       } catch (e) {
         console.error('Admin init error:', e);
@@ -1075,6 +1116,204 @@
             renderEmpFilterButtons();
             renderStatsTable();
             showToast('삭제되었습니다.');
+          } catch {
+            showToast('삭제 중 오류가 발생했습니다.', true);
+          }
+        }
+      );
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchWishes() {
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'list_wishes' }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          allWishes = Array.isArray(data.wishes) ? data.wishes : [];
+          updateWishBadge();
+          renderWishFilterButtons();
+          renderAdminWishList();
+        }
+      } catch (e) {
+        console.error('Fetch wishes error:', e);
+      }
+    }
+
+    function updateWishBadge() {
+      const badge = document.getElementById('wishUnreadBadge');
+      if (!badge) return;
+      const unreadCount = allWishes.filter((w) => w.status !== 'CHECKED').length;
+      if (unreadCount > 0) {
+        badge.textContent = unreadCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderWishFilterButtons() {
+      const container = document.getElementById('wishFilterButtons');
+      if (!container) return;
+      const allActive = selectedWishEmpId === 'ALL';
+      let html = `
+        <span class="px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1">작성자 필터</span>
+        <button type="button" onclick="selectWishFilter('ALL')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+          allActive ? 'chip-active' : 'chip-inactive'
+        }">전체 (${allWishes.length})</button>
+      `;
+      for (const emp of employees) {
+        const cnt = allWishes.filter((w) => w.empId === emp.empId).length;
+        const active = selectedWishEmpId === emp.empId;
+        html += `
+          <button type="button" onclick="selectWishFilter('${emp.empId}')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all ${
+            active ? 'chip-active' : 'chip-inactive'
+          }">${emp.name} (${cnt})</button>
+        `;
+      }
+      container.innerHTML = html;
+    }
+
+    function selectWishFilter(empId) {
+      selectedWishEmpId = empId;
+      renderWishFilterButtons();
+      renderAdminWishList();
+    }
+
+    function renderAdminWishList() {
+      const container = document.getElementById('adminWishList');
+      if (!container) return;
+      const list =
+        selectedWishEmpId === 'ALL'
+          ? allWishes
+          : allWishes.filter((w) => w.empId === selectedWishEmpId);
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="border border-dashed border-slate-300 rounded-2xl py-12 text-center text-sm text-slate-400">접수된 소원 수리 내역이 없습니다.</div>`;
+        return;
+      }
+
+      container.innerHTML = list
+        .map((w) => {
+          const isChecked = w.status === 'CHECKED';
+          const statusBadge = isChecked
+            ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">✓ 확인 완료</span>`
+            : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">● 미확인 (신규)</span>`;
+
+          return `
+            <div class="border ${isChecked ? 'border-slate-200 bg-white' : 'border-rose-200 bg-rose-50/20'} rounded-2xl p-5 shadow-2xs space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  ${statusBadge}
+                  <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">자리 ${escapeHtml(w.seatNo)}</span>
+                  <span class="font-extrabold text-sm text-slate-900">${escapeHtml(w.empName)}</span>
+                  <span class="font-mono text-slate-500">(${escapeHtml(w.empId)})</span>
+                  <span class="text-slate-300">|</span>
+                  <span class="font-mono text-slate-500">${escapeHtml(w.createdDate)} ${escapeHtml(w.createdTime)}</span>
+                </div>
+                <button
+                  type="button"
+                  onclick="deleteWish('${w.id}', '${escapeHtml(w.empName)}')"
+                  class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all"
+                >
+                  삭제
+                </button>
+              </div>
+
+              <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed px-1">${escapeHtml(w.content)}</div>
+
+              <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+                <input
+                  id="replyInput_${w.id}"
+                  type="text"
+                  value="${escapeHtml(w.adminReply || '')}"
+                  placeholder="관리자 답변을 입력하거나 비워두고 [확인 완료]만 누르셔도 됩니다."
+                  class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  onclick="saveWishReply('${w.id}')"
+                  class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-2xs shrink-0 transition-all"
+                >
+                  확인 완료 / 답변 저장
+                </button>
+              </div>
+              ${
+                w.repliedAt
+                  ? `<div class="text-[11px] text-slate-400 text-right">마지막 확인/답변: ${escapeHtml(w.repliedAt)}</div>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    async function saveWishReply(wishId) {
+      const inputEl = document.getElementById(`replyInput_${wishId}`);
+      const adminReply = inputEl ? inputEl.value.trim() : '';
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'reply_wish',
+            wishId,
+            adminReply,
+            status: 'CHECKED',
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '저장 실패', true);
+          return;
+        }
+        allWishes = data.wishes || [];
+        updateWishBadge();
+        renderWishFilterButtons();
+        renderAdminWishList();
+        showToast('확인 완료 및 답변이 저장되었습니다.');
+      } catch {
+        showToast('서버 통신 오류가 발생했습니다.', true);
+      }
+    }
+
+    function deleteWish(wishId, empName) {
+      openPinConfirmModal(
+        '소원 수리 내역 삭제',
+        `<strong>${empName}</strong> 상담사의 소원 수리 내역을 영구 삭제합니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        async (confirmPin) => {
+          try {
+            const resp = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'delete_wish',
+                wishId,
+                confirmPin,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+              showToast(data.error || '삭제 실패', true);
+              return;
+            }
+            allWishes = data.wishes || [];
+            updateWishBadge();
+            renderWishFilterButtons();
+            renderAdminWishList();
+            showToast('소원 수리 내역이 삭제되었습니다.');
           } catch {
             showToast('삭제 중 오류가 발생했습니다.', true);
           }

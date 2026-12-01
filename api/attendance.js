@@ -669,6 +669,77 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, daily });
     }
 
+    // 8. 소원 수리 (실명 건의함: 등록 / 조회 / 관리자 확인·답변 / 삭제)
+    if (action === 'submit_wish') {
+      const { empId, content } = body;
+      const trimmedContent = String(content || '').trim();
+      if (!empId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다. 먼저 자리 설정을 완료해 주세요.' });
+      }
+      if (!trimmedContent) {
+        return res.status(400).json({ error: '소원 수리 내용을 입력해 주세요.' });
+      }
+
+      const employees = await getEmployees();
+      const emp = employees.find((e) => e.empId === empId);
+      if (!emp) {
+        return res.status(404).json({ error: '등록된 상담사 정보를 찾을 수 없습니다.' });
+      }
+
+      const wishes = (await kvGet('ssg_att:wishes')) || [];
+      const newWish = {
+        id: `wish_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        empId: emp.empId,
+        empName: emp.name,
+        seatNo: emp.seatNo,
+        content: trimmedContent.slice(0, 2000),
+        createdDate: nowKst.dateStr,
+        createdTime: nowKst.timeStr,
+        status: 'NEW', // 'NEW' | 'CHECKED'
+        adminReply: '',
+        repliedAt: '',
+      };
+
+      wishes.unshift(newWish);
+      await kvSet('ssg_att:wishes', wishes);
+      return res.status(200).json({ ok: true, wish: newWish, wishes });
+    }
+
+    if (action === 'list_wishes') {
+      const { empId } = body;
+      const wishes = (await kvGet('ssg_att:wishes')) || [];
+      const filtered = empId ? wishes.filter((w) => w.empId === empId) : wishes;
+      return res.status(200).json({ ok: true, wishes: filtered });
+    }
+
+    if (action === 'reply_wish') {
+      const { wishId, adminReply, status } = body;
+      const wishes = (await kvGet('ssg_att:wishes')) || [];
+      const idx = wishes.findIndex((w) => w.id === wishId);
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 소원 수리 내역을 찾을 수 없습니다.' });
+      }
+      wishes[idx] = {
+        ...wishes[idx],
+        status: status || 'CHECKED',
+        adminReply: String(adminReply ?? wishes[idx].adminReply ?? '').trim().slice(0, 2000),
+        repliedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
+      };
+      await kvSet('ssg_att:wishes', wishes);
+      return res.status(200).json({ ok: true, wishes });
+    }
+
+    if (action === 'delete_wish') {
+      const { wishId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
+      }
+      let wishes = (await kvGet('ssg_att:wishes')) || [];
+      wishes = wishes.filter((w) => w.id !== wishId);
+      await kvSet('ssg_att:wishes', wishes);
+      return res.status(200).json({ ok: true, wishes });
+    }
+
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });
   } catch (err) {
     console.error('Attendance API error:', err);
