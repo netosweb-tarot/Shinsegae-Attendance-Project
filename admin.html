@@ -61,9 +61,17 @@
       color: #c2410c !important;
       font-weight: 700;
     }
+    /* 모바일 가로 스크롤바 숨김 유틸 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
   </style>
 </head>
-<body class="text-slate-800 min-h-screen flex flex-col items-center py-8 px-4">
+<body class="text-slate-800 min-h-screen flex flex-col items-center py-4 sm:py-8 px-2.5 sm:px-4">
 
   <!-- 상단 토스트 알림 -->
   <div id="toast" class="fixed top-6 right-6 z-50 hidden px-5 py-3.5 rounded-xl shadow-xl text-white text-sm font-bold transition-all"></div>
@@ -106,41 +114,41 @@
   </div>
 
   <!-- 전체 대시보드 래퍼 -->
-  <div class="w-full max-w-6xl space-y-6">
+  <div class="w-full max-w-6xl space-y-4 sm:space-y-6">
     
     <!-- 상단 밝은 헤더 카드 -->
-    <div class="dashboard-card rounded-3xl overflow-hidden">
-      <div class="header-bright px-8 py-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+    <div class="dashboard-card rounded-2xl sm:rounded-3xl overflow-hidden">
+      <div class="header-bright px-4 py-4 sm:px-8 sm:py-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-5">
         <div>
-          <div class="inline-flex items-center gap-2.5 mb-2">
+          <div class="inline-flex items-center gap-2 mb-1.5 sm:mb-2">
             <img
               src="/shinsegae-logo.png?v=2"
               alt="SHINSEGAE"
-              class="h-7 w-auto rounded-md shadow-xs object-contain"
+              class="h-6 sm:h-7 w-auto rounded-md shadow-xs object-contain"
               onerror="this.style.display='none'"
             />
-            <span class="text-xs font-bold tracking-widest text-rose-600/80 uppercase">ADMINISTRATION DASHBOARD</span>
+            <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-600/80 uppercase">ADMINISTRATION</span>
           </div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-            신세계 주차통합센터 근태 관리 <span class="text-sky-600 font-bold text-xl sm:text-2xl ml-1">관리자</span>
+          <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            신세계 주차통합센터 <span class="text-sky-600 font-bold text-lg sm:text-2xl ml-0.5">관리자</span>
           </h1>
         </div>
 
-        <!-- 상단 4개 탭 네비게이션 -->
-        <div class="flex flex-wrap items-center gap-2">
+        <!-- 상단 4개 탭 네비게이션 (모바일 2x2 그리드, PC 가로 정렬) -->
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             id="tabBtnStats"
             type="button"
             onclick="switchTab('stats')"
-            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active text-center"
           >
-            📊 근태 관리 통계
+            📊 근태 통계
           </button>
           <button
             id="tabBtnEmployees"
             type="button"
             onclick="switchTab('employees')"
-            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center"
           >
             👥 상담사 명단
           </button>
@@ -148,17 +156,17 @@
             id="tabBtnMonitor"
             type="button"
             onclick="switchTab('monitor')"
-            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center"
           >
-            🖥️ 자리별 모니터링
+            🖥️ 모니터링
           </button>
           <button
             id="tabBtnWishes"
             type="button"
             onclick="switchTab('wishes')"
-            class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive inline-flex items-center gap-1.5"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive inline-flex items-center justify-center gap-1.5"
           >
-            <span>✉️ 소원 수리함</span>
+            <span>✉️ 소원 수리</span>
             <span id="wishUnreadBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none">0</span>
           </button>
         </div>
@@ -166,41 +174,51 @@
     </div>
 
     <!-- 탭 1: 근태 관리 통계 -->
-    <div id="tabStats" class="dashboard-card rounded-3xl p-6 sm:p-8 space-y-6">
+    <div id="tabStats" class="dashboard-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6">
       
       <!-- 상단 컨트롤 영역: 상담사 필터 칩 & 기간 조회 바 -->
-      <div class="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-5 space-y-4">
-        <!-- 상담사 선택 칩 바 -->
-        <div id="empFilterButtons" class="flex flex-wrap items-center gap-2"></div>
+      <div class="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
+        <!-- 상담사 선택 칩 바 (모바일에서 가로 스와이프 가능) -->
+        <div id="empFilterButtons" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5"></div>
 
         <!-- 기간 설정 및 조회 / 엑셀 다운로드 바 -->
-        <div class="pt-3 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
-            <span class="font-bold text-slate-700 mr-1">조회 기간</span>
-            <input
-              id="startDateInput"
-              type="date"
-              class="border border-slate-300 rounded-xl px-3 py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs"
-            />
-            <span class="text-slate-400 font-semibold">~</span>
-            <input
-              id="endDateInput"
-              type="date"
-              class="border border-slate-300 rounded-xl px-3 py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs"
-            />
-            <button
-              type="button"
-              onclick="fetchStats()"
-              class="ml-1 px-6 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold shadow-sm transition-all"
-            >
-              조회하기
-            </button>
+        <div class="pt-3 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2 text-xs sm:text-sm w-full sm:w-auto">
+            <div class="flex items-center gap-1.5 w-full sm:w-auto">
+              <input
+                id="startDateInput"
+                type="date"
+                class="flex-1 sm:flex-none border border-slate-300 rounded-xl px-2.5 sm:px-3 py-2 sm:py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs text-xs sm:text-sm"
+              />
+              <span class="text-slate-400 font-bold">~</span>
+              <input
+                id="endDateInput"
+                type="date"
+                class="flex-1 sm:flex-none border border-slate-300 rounded-xl px-2.5 sm:px-3 py-2 sm:py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs text-xs sm:text-sm"
+              />
+            </div>
+            <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onclick="fetchStats()"
+                class="px-5 py-2 sm:py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold shadow-sm transition-all text-center"
+              >
+                조회하기
+              </button>
+              <button
+                type="button"
+                onclick="downloadExcel()"
+                class="sm:hidden px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
+              >
+                <span>📥 엑셀 (.xlsx)</span>
+              </button>
+            </div>
           </div>
 
           <button
             type="button"
             onclick="downloadExcel()"
-            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all inline-flex items-center gap-1.5"
+            class="hidden sm:inline-flex px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -244,8 +262,11 @@
           </div>
         </div>
 
-        <!-- 실제 데이터 표 -->
-        <div class="overflow-x-auto">
+        <!-- 모바일 전용 근태 통계 카드 뷰 (휴대폰에서 가로 스크롤 없이 한눈에 보기) -->
+        <div id="mobileStatsCards" class="md:hidden divide-y divide-slate-200 bg-slate-50/40"></div>
+
+        <!-- PC용 데이터 표 -->
+        <div class="hidden md:block overflow-x-auto">
           <table class="w-full border-collapse text-xs text-center">
             <thead>
               <tr class="bg-slate-100/90 font-bold text-slate-700 border-b border-slate-200">
@@ -275,22 +296,26 @@
     </div>
 
     <!-- 탭 2: 상담사 명단 관리 -->
-    <div id="tabEmployees" class="dashboard-card rounded-3xl p-6 sm:p-8 hidden">
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div id="tabEmployees" class="dashboard-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6">
         <div>
-          <h3 class="text-lg font-extrabold text-slate-900">상담사 목록 및 자리번호 · 근무분류 관리</h3>
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">상담사 목록 및 자리 · 근무분류 관리</h3>
           <p class="text-xs text-slate-500 mt-0.5">신규 상담사 등록 및 자리 PC 고정 잠금 상태를 관리합니다.</p>
         </div>
         <button
           type="button"
           onclick="openEmpForm('NEW')"
-          class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
+          class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
         >
           + 상담사 신규 등록
         </button>
       </div>
 
-      <div class="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+      <!-- 모바일 전용 상담사 명단 카드 리스트 -->
+      <div id="mobileEmpManageCards" class="md:hidden space-y-3"></div>
+
+      <!-- PC용 상담사 명단 테이블 -->
+      <div class="hidden md:block border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
         <table class="w-full border-collapse text-sm text-center">
           <thead>
             <tr class="bg-slate-100/90 font-bold text-slate-700 border-b border-slate-200">
@@ -348,21 +373,21 @@
     </div>
 
     <!-- 탭 3: 실시간 자리별 모니터링 (상담사 어플 화면 100% 동일 탑재 + 자리 자유 전환) -->
-    <div id="tabMonitor" class="dashboard-card rounded-3xl p-6 hidden">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-2">
-        <div class="text-xs text-slate-600">
-          💡 아래 화면은 <strong>상담사 어플과 100% 동일한 화면</strong>입니다. 우측의 <strong>[자리번호 선택 ▾]</strong> 다운리스트에서 어느 자리번호든 선택해 실시간 상태를 확인하고 버튼을 조작할 수 있습니다.
+    <div id="tabMonitor" class="dashboard-card rounded-2xl sm:rounded-3xl p-3 sm:p-6 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1 sm:px-2">
+        <div class="text-xs text-slate-600 leading-relaxed">
+          💡 아래 화면은 <strong>상담사 어플과 100% 동일한 화면</strong>입니다. 우측의 <strong>[자리번호 선택 ▾]</strong>에서 자리를 선택해 실시간 상태를 확인하고 조작할 수 있습니다.
         </div>
       </div>
       <iframe
         id="monitorFrame"
         src="/?monitor=true"
-        class="w-full h-[640px] border border-slate-200/90 rounded-2xl bg-slate-50/50"
+        class="w-full h-[520px] sm:h-[640px] border border-slate-200/90 rounded-2xl bg-slate-50/50"
       ></iframe>
     </div>
 
     <!-- 탭 4: 소원 수리함 (상담사 실명 건의 내역 확인 및 답변) -->
-    <div id="tabWishes" class="dashboard-card rounded-3xl p-6 sm:p-8 hidden space-y-5">
+    <div id="tabWishes" class="dashboard-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 hidden space-y-4 sm:space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="text-lg font-extrabold text-slate-900">✉️ 소원 수리함 (실명 건의 및 요청 내역)</h3>
@@ -445,13 +470,13 @@
       document.getElementById('tabMonitor').classList.toggle('hidden', !isMonitor);
       document.getElementById('tabWishes').classList.toggle('hidden', !isWishes);
 
-      const activeClass = 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active';
-      const inactiveClass = 'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive';
+      const activeClass = 'px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active text-center';
+      const inactiveClass = 'px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center';
 
       document.getElementById('tabBtnStats').className = isStats ? activeClass : inactiveClass;
       document.getElementById('tabBtnEmployees').className = isEmps ? activeClass : inactiveClass;
       document.getElementById('tabBtnMonitor').className = isMonitor ? activeClass : inactiveClass;
-      document.getElementById('tabBtnWishes').className = `${isWishes ? activeClass : inactiveClass} inline-flex items-center gap-1.5`;
+      document.getElementById('tabBtnWishes').className = `${isWishes ? activeClass : inactiveClass} inline-flex items-center justify-center gap-1.5`;
 
       if (isEmps) renderEmpManageTable();
       if (isStats) fetchStats();
@@ -462,15 +487,15 @@
       const container = document.getElementById('empFilterButtons');
       const allActive = selectedFilterEmpId === 'ALL';
       let html = `
-        <span class="px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1">상담사 선택</span>
-        <button type="button" onclick="selectFilterEmp('ALL')" class="px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+        <span class="hidden sm:inline-block px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1 shrink-0">상담사 선택</span>
+        <button type="button" onclick="selectFilterEmp('ALL')" class="px-3.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all shrink-0 ${
           allActive ? 'chip-active' : 'chip-inactive'
         }">전체</button>
       `;
       for (const emp of employees) {
         const active = selectedFilterEmpId === emp.empId;
         html += `
-          <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+          <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-3.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all shrink-0 ${
             active ? 'chip-active' : 'chip-inactive'
           }">${emp.name} <span class="text-[11px] opacity-75 font-normal">(${emp.seatNo})</span></button>
         `;
@@ -694,6 +719,118 @@
       `;
         })
         .join('');
+
+      // 모바일 전용 카드 뷰 렌더링 (상담사별 · 날짜별 그룹화)
+      const mobileCardsEl = document.getElementById('mobileStatsCards');
+      if (mobileCardsEl) {
+        const cardGroups = [];
+        for (const r of rows) {
+          if (r.isSeparator) continue;
+          if (r.isFirst) {
+            cardGroups.push({
+              empId: r.rawEmpId,
+              empName: r.rawEmpName,
+              workDate: r.workDate,
+              targetDate: r.targetDate,
+              hasRecord: r.hasRecord,
+              inTime: r.inTime,
+              outTime: r.outTime,
+              meals: [],
+              rests: [],
+            });
+          }
+          const curGroup = cardGroups[cardGroups.length - 1];
+          if (curGroup) {
+            if (r.mStart) {
+              curGroup.meals.push({ start: r.mStart, end: r.mEnd, dur: r.mDur, status: r.mStatus });
+            }
+            if (r.rStart) {
+              curGroup.rests.push({ start: r.rStart, end: r.rEnd, dur: r.rDur, gap: r.rGap, status: r.rStatus });
+            }
+          }
+        }
+
+        mobileCardsEl.innerHTML = cardGroups
+          .map((g) => {
+            const mealHtml =
+              g.meals.length > 0
+                ? g.meals
+                    .map(
+                      (m) => `
+                  <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg border ${
+                    m.status === 'orange'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }">
+                    <span class="font-mono text-[11px]">${m.start} ~ ${m.end || '진행중'}</span>
+                    <span class="text-xs font-bold">${m.dur}</span>
+                  </div>`
+                    )
+                    .join('')
+                : `<div class="text-[11px] text-slate-400 px-1">-</div>`;
+
+            const restHtml =
+              g.rests.length > 0
+                ? g.rests
+                    .map(
+                      (r) => `
+                  <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg border ${
+                    r.status === 'orange'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }">
+                    <span class="font-mono text-[11px]">${r.start} ~ ${r.end || '진행중'}</span>
+                    <div class="flex items-center gap-2 text-[11px]">
+                      <span class="font-bold">${r.dur}</span>
+                      ${r.gap ? `<span class="text-slate-400">| 간격 ${r.gap}</span>` : ''}
+                    </div>
+                  </div>`
+                    )
+                    .join('')
+                : `<div class="text-[11px] text-slate-400 px-1">-</div>`;
+
+            return `
+              <div class="p-4 bg-white space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-sm text-slate-900">${g.empName}</span>
+                    <span class="font-mono text-[11px] text-slate-500">${g.empId}</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">${g.workDate}</span>
+                    ${
+                      g.hasRecord
+                        ? `<button type="button" onclick="resetDailyData('${g.empId}', '${g.empName}', '${g.targetDate}')" class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold">초기화</button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between">
+                    <span class="text-slate-500 font-semibold">출근</span>
+                    <span class="font-mono font-bold text-slate-800">${g.inTime || '-'}</span>
+                  </div>
+                  <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between">
+                    <span class="text-slate-500 font-semibold">퇴근</span>
+                    <span class="font-mono font-bold text-slate-800">${g.outTime || '-'}</span>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="text-[11px] font-bold text-slate-500">식사시간</div>
+                  <div class="space-y-1">${mealHtml}</div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="text-[11px] font-bold text-slate-500">휴계시간</div>
+                  <div class="space-y-1">${restHtml}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
     }
 
     async function downloadExcel() {
@@ -929,6 +1066,42 @@
           }
         )
         .join('');
+
+      // 모바일 전용 상담사 명단 카드 렌더링
+      const mobileEmpEl = document.getElementById('mobileEmpManageCards');
+      if (mobileEmpEl) {
+        mobileEmpEl.innerHTML = employees
+          .map((emp) => {
+            const isLocked = Boolean(emp.lockToken);
+            return `
+              <div class="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-base text-slate-900">${emp.name}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">자리 ${emp.seatNo}</span>
+                    <span class="px-2 py-0.5 rounded-md text-xs font-bold ${
+                      emp.shiftType === '오전'
+                        ? 'bg-sky-100/80 text-sky-800'
+                        : 'bg-indigo-100/80 text-indigo-800'
+                    }">${emp.shiftType}</span>
+                  </div>
+                  ${
+                    isLocked
+                      ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 고정됨</span>'
+                      : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>'
+                  }
+                </div>
+                <div class="text-xs text-slate-500 font-mono">사번: ${emp.empId} · ${emp.department}</div>
+                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                  <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
+                  <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
+                  <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
     }
 
     let pendingPinCallback = null;

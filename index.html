@@ -1274,13 +1274,14 @@
     window.addEventListener('resize', applyProportionalScale);
 
     // 일반 웹브라우저로 https://shinsegae-attendance-project.vercel.app/ 에 직접 접속한 경우 차단
+    // 단, 관리자 페이지 내부의 모니터링 모드(isMonitorMode)에서는 관리자 휴대폰 확인을 위해 모바일 차단을 예외 허용
     if (!isDesktopApp && !isMonitorMode) {
       const webBlock = document.getElementById('directWebBlockOverlay');
       if (webBlock) {
         webBlock.classList.remove('hidden');
         webBlock.classList.add('flex');
       }
-    } else if (!checkAndBlockMobile()) {
+    } else if (isMonitorMode || !checkAndBlockMobile()) {
       initApp();
     }
   </script>
