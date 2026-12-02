@@ -164,30 +164,72 @@
               <label for="editClockInInput" class="text-xs font-extrabold text-slate-700">출근 시간</label>
               <button type="button" onclick="clearInputVal('editClockInInput')" class="text-[11px] text-slate-400 hover:text-rose-600 font-bold">비우기</button>
             </div>
-            <input
-              id="editClockInInput"
-              type="text"
-              inputmode="numeric"
-              maxlength="8"
-              placeholder="09:30:00 (숫자 6자리 입력 가능)"
-              onblur="formatTimeInputEl(this)"
-              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+            <div class="relative flex items-center">
+              <input
+                id="editClockInInput"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="09:30:00"
+                onblur="formatTimeInputEl(this)"
+                class="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+              <input
+                id="editClockInPicker"
+                type="time"
+                step="1"
+                tabindex="-1"
+                onchange="applyClockPickerToInput(this, 'editClockInInput')"
+                class="absolute right-1 bottom-0 w-6 h-6 opacity-0 pointer-events-none"
+              />
+              <button
+                type="button"
+                onclick="openClockPickerById('editClockInPicker', 'editClockInInput')"
+                title="시계로 시간 선택"
+                class="absolute right-1.5 text-slate-400 hover:text-sky-600 p-0.5 transition-colors"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
+                </svg>
+              </button>
+            </div>
           </div>
           <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3">
             <div class="flex items-center justify-between mb-1.5">
               <label for="editClockOutInput" class="text-xs font-extrabold text-slate-700">퇴근 시간</label>
               <button type="button" onclick="clearInputVal('editClockOutInput')" class="text-[11px] text-slate-400 hover:text-rose-600 font-bold">비우기</button>
             </div>
-            <input
-              id="editClockOutInput"
-              type="text"
-              inputmode="numeric"
-              maxlength="8"
-              placeholder="19:00:00 (숫자 6자리 입력 가능)"
-              onblur="formatTimeInputEl(this)"
-              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+            <div class="relative flex items-center">
+              <input
+                id="editClockOutInput"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="19:00:00"
+                onblur="formatTimeInputEl(this)"
+                class="w-full border border-slate-300 rounded-lg pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+              <input
+                id="editClockOutPicker"
+                type="time"
+                step="1"
+                tabindex="-1"
+                onchange="applyClockPickerToInput(this, 'editClockOutInput')"
+                class="absolute right-1 bottom-0 w-6 h-6 opacity-0 pointer-events-none"
+              />
+              <button
+                type="button"
+                onclick="openClockPickerById('editClockOutPicker', 'editClockOutInput')"
+                title="시계로 시간 선택"
+                class="absolute right-1.5 text-slate-400 hover:text-sky-600 p-0.5 transition-colors"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1724,6 +1766,43 @@
       el.value = normalized;
     }
 
+    function openClockPickerById(pickerId, textInputId) {
+      const pickerEl = document.getElementById(pickerId);
+      const textEl = document.getElementById(textInputId);
+      if (!pickerEl) return;
+      if (textEl) {
+        const cur = normalizeTimeVal(textEl.value);
+        if (cur && isValidTimeVal(cur)) {
+          pickerEl.value = cur;
+        }
+      }
+      try {
+        if (typeof pickerEl.showPicker === 'function') {
+          pickerEl.showPicker();
+        } else {
+          pickerEl.focus();
+          pickerEl.click();
+        }
+      } catch {
+        pickerEl.focus();
+        pickerEl.click();
+      }
+    }
+
+    function applyClockPickerToInput(pickerEl, textInputId, type = '', idx = -1, field = '') {
+      if (!pickerEl) return;
+      const formatted = normalizeTimeVal(pickerEl.value);
+      const textEl = document.getElementById(textInputId);
+      if (textEl) {
+        textEl.value = formatted;
+      }
+      if (type === 'meal' && idx >= 0) {
+        updateEditMealField(idx, field, formatted, true);
+      } else if (type === 'rest' && idx >= 0) {
+        updateEditRestField(idx, field, formatted, true);
+      }
+    }
+
     function clearInputVal(id) {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -1783,32 +1862,67 @@
         container.innerHTML = `<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl px-3.5 py-3 text-center">등록된 식사 기록이 없습니다.</div>`;
         return;
       }
+      const clockIconSvg = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path></svg>`;
       container.innerHTML = editRecMeals
         .map(
           (m, idx) => `
           <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div class="flex items-center gap-1.5 flex-1 min-w-[230px]">
-              <input
-                type="text"
-                inputmode="numeric"
-                maxlength="8"
-                placeholder="13:00:00"
-                value="${m.startTime}"
-                oninput="updateEditMealField(${idx}, 'startTime', this.value, false)"
-                onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'startTime', this.value, true)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+            <div class="flex items-center gap-1.5 flex-1 min-w-[240px]">
+              <div class="relative flex items-center flex-1 min-w-0">
+                <input
+                  id="editMealStart_${idx}"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="8"
+                  placeholder="13:00:00"
+                  value="${m.startTime}"
+                  oninput="updateEditMealField(${idx}, 'startTime', this.value, false)"
+                  onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'startTime', this.value, true)"
+                  class="w-full border border-slate-300 rounded-lg pl-2 pr-7 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <input
+                  id="editMealStartPicker_${idx}"
+                  type="time"
+                  step="1"
+                  tabindex="-1"
+                  onchange="applyClockPickerToInput(this, 'editMealStart_${idx}', 'meal', ${idx}, 'startTime')"
+                  class="absolute right-1 bottom-0 w-5 h-5 opacity-0 pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onclick="openClockPickerById('editMealStartPicker_${idx}', 'editMealStart_${idx}')"
+                  title="시계로 시간 선택"
+                  class="absolute right-1.5 text-slate-400 hover:text-emerald-600 p-0.5 transition-colors"
+                >${clockIconSvg}</button>
+              </div>
               <span class="text-slate-400 font-bold text-xs">~</span>
-              <input
-                type="text"
-                inputmode="numeric"
-                maxlength="8"
-                placeholder="14:00:00"
-                value="${m.endTime}"
-                oninput="updateEditMealField(${idx}, 'endTime', this.value, false)"
-                onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'endTime', this.value, true)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
+              <div class="relative flex items-center flex-1 min-w-0">
+                <input
+                  id="editMealEnd_${idx}"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="8"
+                  placeholder="14:00:00"
+                  value="${m.endTime}"
+                  oninput="updateEditMealField(${idx}, 'endTime', this.value, false)"
+                  onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'endTime', this.value, true)"
+                  class="w-full border border-slate-300 rounded-lg pl-2 pr-7 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <input
+                  id="editMealEndPicker_${idx}"
+                  type="time"
+                  step="1"
+                  tabindex="-1"
+                  onchange="applyClockPickerToInput(this, 'editMealEnd_${idx}', 'meal', ${idx}, 'endTime')"
+                  class="absolute right-1 bottom-0 w-5 h-5 opacity-0 pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onclick="openClockPickerById('editMealEndPicker_${idx}', 'editMealEnd_${idx}')"
+                  title="시계로 시간 선택"
+                  class="absolute right-1.5 text-slate-400 hover:text-emerald-600 p-0.5 transition-colors"
+                >${clockIconSvg}</button>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 ml-auto">
               <span id="editMealBadge_${idx}">${getEditDurationBadgeHtml(m, 3600)}</span>
@@ -1832,33 +1946,68 @@
         container.innerHTML = `<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl px-3.5 py-3 text-center">등록된 휴게 기록이 없습니다.</div>`;
         return;
       }
+      const clockIconSvg = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path></svg>`;
       container.innerHTML = editRecRests
         .map(
           (r, idx) => `
           <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
             <span class="text-[11px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-1.5 py-0.5 shrink-0">#${idx + 1}</span>
-            <div class="flex items-center gap-1.5 flex-1 min-w-[210px]">
-              <input
-                type="text"
-                inputmode="numeric"
-                maxlength="8"
-                placeholder="14:30:00"
-                value="${r.startTime}"
-                oninput="updateEditRestField(${idx}, 'startTime', this.value, false)"
-                onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'startTime', this.value, true)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
+            <div class="flex items-center gap-1.5 flex-1 min-w-[230px]">
+              <div class="relative flex items-center flex-1 min-w-0">
+                <input
+                  id="editRestStart_${idx}"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="8"
+                  placeholder="14:30:00"
+                  value="${r.startTime}"
+                  oninput="updateEditRestField(${idx}, 'startTime', this.value, false)"
+                  onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'startTime', this.value, true)"
+                  class="w-full border border-slate-300 rounded-lg pl-2 pr-7 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <input
+                  id="editRestStartPicker_${idx}"
+                  type="time"
+                  step="1"
+                  tabindex="-1"
+                  onchange="applyClockPickerToInput(this, 'editRestStart_${idx}', 'rest', ${idx}, 'startTime')"
+                  class="absolute right-1 bottom-0 w-5 h-5 opacity-0 pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onclick="openClockPickerById('editRestStartPicker_${idx}', 'editRestStart_${idx}')"
+                  title="시계로 시간 선택"
+                  class="absolute right-1.5 text-slate-400 hover:text-amber-600 p-0.5 transition-colors"
+                >${clockIconSvg}</button>
+              </div>
               <span class="text-slate-400 font-bold text-xs">~</span>
-              <input
-                type="text"
-                inputmode="numeric"
-                maxlength="8"
-                placeholder="14:40:00"
-                value="${r.endTime}"
-                oninput="updateEditRestField(${idx}, 'endTime', this.value, false)"
-                onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'endTime', this.value, true)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
+              <div class="relative flex items-center flex-1 min-w-0">
+                <input
+                  id="editRestEnd_${idx}"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="8"
+                  placeholder="14:40:00"
+                  value="${r.endTime}"
+                  oninput="updateEditRestField(${idx}, 'endTime', this.value, false)"
+                  onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'endTime', this.value, true)"
+                  class="w-full border border-slate-300 rounded-lg pl-2 pr-7 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <input
+                  id="editRestEndPicker_${idx}"
+                  type="time"
+                  step="1"
+                  tabindex="-1"
+                  onchange="applyClockPickerToInput(this, 'editRestEnd_${idx}', 'rest', ${idx}, 'endTime')"
+                  class="absolute right-1 bottom-0 w-5 h-5 opacity-0 pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onclick="openClockPickerById('editRestEndPicker_${idx}', 'editRestEnd_${idx}')"
+                  title="시계로 시간 선택"
+                  class="absolute right-1.5 text-slate-400 hover:text-amber-600 p-0.5 transition-colors"
+                >${clockIconSvg}</button>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 ml-auto">
               <span id="editRestBadge_${idx}">${getEditDurationBadgeHtml(r, 600)}</span>
