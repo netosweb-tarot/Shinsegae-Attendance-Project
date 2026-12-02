@@ -303,7 +303,7 @@
         >
           <div
             id="mySummaryBar"
-            class="mt-3 w-full bg-gradient-to-br from-sky-50/50 via-white to-slate-50/70 rounded-2xl border border-slate-200/90 p-5 flex flex-wrap items-start justify-around gap-6 text-xs text-slate-700 shadow-xs"
+            class="mt-3 w-full bg-gradient-to-br from-sky-50/50 via-white to-slate-50/70 rounded-2xl border border-slate-200/90 px-4 py-4 flex flex-nowrap items-start justify-between gap-3 text-xs text-slate-700 shadow-xs"
           ></div>
         </div>
       </div>
@@ -778,10 +778,10 @@
         } else {
           const makeBadge = (status, okLabel, errLabel) => {
             if (status === 'blue') {
-              return `<span class="inline-flex items-center justify-center w-14 py-0.5 rounded-md text-[11px] font-bold bg-[#cfe2f3] text-[#073763] border border-sky-300 shrink-0 shadow-2xs">${okLabel}</span>`;
+              return `<span class="inline-flex items-center justify-center w-12 py-0.5 rounded-md text-[11px] font-bold bg-[#cfe2f3] text-[#073763] border border-sky-300 shrink-0 shadow-2xs">${okLabel}</span>`;
             }
             if (status === 'red') {
-              return `<span class="inline-flex items-center justify-center w-14 py-0.5 rounded-md text-[11px] font-bold bg-[#f4cccc] text-[#990000] border border-rose-300 shrink-0 shadow-2xs">${errLabel}</span>`;
+              return `<span class="inline-flex items-center justify-center w-12 py-0.5 rounded-md text-[11px] font-bold bg-[#f4cccc] text-[#990000] border border-rose-300 shrink-0 shadow-2xs">${errLabel}</span>`;
             }
             return '';
           };
@@ -791,10 +791,10 @@
                 .map((m) => {
                   const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '시간초과') : '';
                   const durText = m.endTime ? `(${m.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[142px_42px_64px] items-center gap-1.5">
+                  return `<div class="grid grid-cols-[126px_40px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-end pl-1.5">${badge}</div>
+                    <div class="flex justify-end pl-1">${badge}</div>
                   </div>`;
                 })
                 .join('')
@@ -805,26 +805,26 @@
                 .map((r) => {
                   const badge = r.endTime ? makeBadge(evalRest(r), '정상', '시간초과') : '';
                   const durText = r.endTime ? `(${r.durationMin}분)` : '';
-                  return `<div class="grid grid-cols-[142px_42px_64px] items-center gap-1.5">
+                  return `<div class="grid grid-cols-[126px_40px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-end pl-1.5">${badge}</div>
+                    <div class="flex justify-end pl-1">${badge}</div>
                   </div>`;
                 })
                 .join('')
             : '<strong class="leading-6 text-slate-400">-</strong>';
 
           summaryEl.innerHTML = `
-            <div class="flex items-center h-6">
-              <span class="font-extrabold text-orange-600 mr-2.5">출근</span>
+            <div class="flex items-center h-6 shrink-0 whitespace-nowrap">
+              <span class="font-extrabold text-orange-600 mr-2">출근</span>
               <strong class="font-mono text-slate-800">${rec.clockInTime || '-'}</strong>
             </div>
-            <div class="flex items-start gap-3">
-              <span class="font-extrabold text-orange-600 leading-6">식사</span>
+            <div class="flex items-start gap-2 shrink-0">
+              <span class="font-extrabold text-orange-600 leading-6 whitespace-nowrap">식사</span>
               <div class="flex flex-col gap-1.5">${mealText}</div>
             </div>
-            <div class="flex items-start gap-3">
-              <span class="font-extrabold text-orange-600 leading-6">휴게</span>
+            <div class="flex items-start gap-2 shrink-0">
+              <span class="font-extrabold text-orange-600 leading-6 whitespace-nowrap">휴게</span>
               <div class="flex flex-col gap-1.5">${restText}</div>
             </div>
           `;
