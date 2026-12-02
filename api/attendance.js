@@ -733,15 +733,96 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, employees });
     }
 
-    // 7. 관리자 수동 근태 기록 수정
+    // 7. 관리자 수동 근태 기록 수정 및 신규 등록 (비밀번호 1441 확인)
     if (action === 'admin_update_record') {
-      const { pin, date, empId, updatedRecord } = body;
-      if (!(await verifyAdminPin(pin))) {
-        return res.status(401).json({ error: '관리자 인증이 필요합니다.' });
+      const { confirmPin, pin, date, empId, updatedRecord } = body;
+      const enteredPin = String(confirmPin ?? pin ?? '').trim();
+      if (enteredPin !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
       }
-      await setEmployeeDailyRecord(date, empId, updatedRecord);
-      const daily = await getDailyData(date);
-      return res.status(200).json({ ok: true, daily });
+      const targetDate = String(date || '').trim();
+      const targetEmpId = String(empId || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        return res.status(400).json({ error: '올바른 날짜 형식(YYYY-MM-DD)을 입력해 주세요.' });
+      }
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사를 선택해 주세요.' });
+      }
+
+      const normalizeTime = (val) => {
+        const s = String(val || '').trim();
+        if (!s) return '';
+        if (/^\d{2}:\d{2}$/.test(s)) return `${s}:00`;
+        if (/^\d{2}:\d{2}:\d{2}$/.test(s)) return s;
+        return null;
+      };
+
+      const raw = updatedRecord && typeof updatedRecord === 'object' ? updatedRecord : {};
+      const clockInTime = normalizeTime(raw.clockInTime);
+      const clockOutTime = normalizeTime(raw.clockOutTime);
+      if (clockInTime === null || clockOutTime === null) {
+        return res.status(400).json({ error: '출근/퇴근 시간 형식이 올바르지 않습니다. (예: 09:30:00)' });
+      }
+
+      const cleanMeals = [];
+      const rawMeals = Array.isArray(raw.meals) ? raw.meals : [];
+      for (let i = 0; i < rawMeals.length; i++) {
+        const m = rawMeals[i] || {};
+        const st = normalizeTime(m.startTime);
+        const et = normalizeTime(m.endTime);
+        if (st === null || et === null) {
+          return res.status(400).json({ error: '식사 시간 형식이 올바르지 않습니다.' });
+        }
+        if (!st && !et) continue;
+        if (!st && et) {
+          return res.status(400).json({ error: '식사 시작 시간을 입력해 주세요.' });
+        }
+        cleanMeals.push({
+          id: m.id || `meal_${Date.now()}_${i}`,
+          startTime: st,
+          endTime: et,
+          durationMin: et ? calcDurationMinutes(st, et) : 0,
+        });
+      }
+
+      const cleanRests = [];
+      const rawRests = Array.isArray(raw.rests) ? raw.rests : [];
+      for (let i = 0; i < rawRests.length; i++) {
+        const r = rawRests[i] || {};
+        const st = normalizeTime(r.startTime);
+        const et = normalizeTime(r.endTime);
+        if (st === null || et === null) {
+          return res.status(400).json({ error: '휴게 시간 형식이 올바르지 않습니다.' });
+        }
+        if (!st && !et) continue;
+        if (!st && et) {
+          return res.status(400).json({ error: '휴게 시작 시간을 입력해 주세요.' });
+        }
+        cleanRests.push({
+          id: r.id || `rest_${Date.now()}_${i}`,
+          startTime: st,
+          endTime: et,
+          durationMin: et ? calcDurationMinutes(st, et) : 0,
+        });
+      }
+
+      const hasAnyData = Boolean(clockInTime || clockOutTime || cleanMeals.length > 0 || cleanRests.length > 0);
+      const cleanRecord = hasAnyData
+        ? {
+            empId: targetEmpId,
+            clockInDate: clockInTime ? targetDate : '',
+            clockInTime,
+            clockOutDate: clockOutTime ? targetDate : '',
+            clockOutTime,
+            meals: cleanMeals,
+            rests: cleanRests,
+          }
+        : null;
+
+      await setEmployeeDailyRecord(targetDate, targetEmpId, cleanRecord);
+      const employees = await getEmployees();
+      const daily = await getDailyData(targetDate, employees);
+      return res.status(200).json({ ok: true, record: cleanRecord, daily });
     }
 
     // 8. 소원 수리 (실명 건의함: 등록 / 조회 / 관리자 확인·답변 / 삭제)

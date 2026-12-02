@@ -74,10 +74,10 @@
 <body class="text-slate-800 min-h-screen flex flex-col items-center py-4 sm:py-8 px-2.5 sm:px-4">
 
   <!-- 상단 토스트 알림 -->
-  <div id="toast" class="fixed top-6 right-6 z-50 hidden px-5 py-3.5 rounded-xl shadow-xl text-white text-sm font-bold transition-all"></div>
+  <div id="toast" class="fixed top-6 right-6 z-[70] hidden px-5 py-3.5 rounded-xl shadow-xl text-white text-sm font-bold transition-all"></div>
 
-  <!-- 관리자 초기화/삭제 비밀번호('1441') 확인 모달 -->
-  <div id="pinConfirmModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4">
+  <!-- 관리자 초기화/삭제/수정 비밀번호('1441') 확인 모달 -->
+  <div id="pinConfirmModal" class="fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200">
       <div class="header-bright px-6 py-4 flex items-center justify-between">
         <h3 id="pinConfirmTitle" class="text-base font-extrabold text-slate-900">관리자 비밀번호 확인</h3>
@@ -109,6 +109,132 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 근태 기록 수정 / 신규 직접 등록 모달 -->
+  <div id="recordEditModal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="header-bright px-5 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="recordEditTitle" class="text-base font-extrabold text-slate-900">📝 근태 기록 수정</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">출근 · 퇴근 · 식사 · 휴게 시간을 초 단위까지 직접 수정하거나 추가할 수 있습니다.</p>
+        </div>
+        <button type="button" onclick="closeRecordEditModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-1">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- 대상 상담사 & 날짜 (수정 모드: 고정 배지 / 신규 등록 모드: 선택 가능) -->
+        <div id="editRecLockedInfo" class="hidden flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs">
+          <span class="font-extrabold text-slate-900 text-sm" id="editRecLockedEmpName">-</span>
+          <span class="font-mono text-slate-500" id="editRecLockedEmpId">-</span>
+          <span class="ml-auto font-mono font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg" id="editRecLockedDate">-</span>
+        </div>
+
+        <div id="editRecSelectBox" class="hidden space-y-2 bg-indigo-50/50 border border-indigo-200/80 rounded-xl p-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">상담사 선택</label>
+              <select
+                id="editRecEmpSelect"
+                onchange="onEditRecTargetChange()"
+                class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              ></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">날짜 선택</label>
+              <input
+                id="editRecDateInput"
+                type="date"
+                onchange="onEditRecTargetChange()"
+                class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+          <p id="editRecExistingHint" class="hidden text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+            ℹ️ 선택한 날짜에 이미 등록된 기록이 있어 기존 내용을 불러왔습니다.
+          </p>
+        </div>
+
+        <!-- 출근 / 퇴근 시간 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="editClockInInput" class="text-xs font-extrabold text-slate-700">출근 시간</label>
+              <button type="button" onclick="clearInputVal('editClockInInput')" class="text-[11px] text-slate-400 hover:text-rose-600 font-bold">비우기</button>
+            </div>
+            <input
+              id="editClockInInput"
+              type="time"
+              step="1"
+              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="editClockOutInput" class="text-xs font-extrabold text-slate-700">퇴근 시간</label>
+              <button type="button" onclick="clearInputVal('editClockOutInput')" class="text-[11px] text-slate-400 hover:text-rose-600 font-bold">비우기</button>
+            </div>
+            <input
+              id="editClockOutInput"
+              type="time"
+              step="1"
+              class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+        </div>
+
+        <!-- 식사 시간 (최대 1회) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-800">🍽️ 식사 시간 <span class="font-normal text-slate-400">(1시간 이하 정상)</span></span>
+            <button
+              id="btnAddEditMeal"
+              type="button"
+              onclick="addEditMeal()"
+              class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-[11px] font-bold transition-all"
+            >
+              + 식사 추가
+            </button>
+          </div>
+          <div id="editMealContainer" class="space-y-2"></div>
+        </div>
+
+        <!-- 휴게 시간 (다회 가능) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-800">☕ 휴게 시간 <span class="font-normal text-slate-400">(10분 이하 정상)</span></span>
+            <button
+              type="button"
+              onclick="addEditRest()"
+              class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-[11px] font-bold transition-all"
+            >
+              + 휴게 추가
+            </button>
+          </div>
+          <div id="editRestContainer" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-slate-400 font-medium">🔒 저장 시 관리자 비밀번호 확인</span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick="closeRecordEditModal()"
+            class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            onclick="saveRecordEdit()"
+            class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all"
+          >
+            저장하기
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -206,34 +332,50 @@
                 class="flex-1 sm:flex-none border border-slate-300 rounded-xl px-2.5 sm:px-3 py-2 sm:py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs text-xs sm:text-sm"
               />
             </div>
-            <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+            <div class="grid grid-cols-3 sm:flex gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onclick="fetchStats()"
-                class="px-5 py-2 sm:py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold shadow-sm transition-all text-center"
+                class="px-3 sm:px-5 py-2 sm:py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold shadow-sm transition-all text-center"
               >
                 조회하기
               </button>
               <button
                 type="button"
-                onclick="downloadExcel()"
-                class="sm:hidden px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                onclick="openRecordEditModal('NEW')"
+                class="sm:hidden px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
               >
-                <span>📥 엑셀 (.xlsx)</span>
+                <span>+ 직접등록</span>
+              </button>
+              <button
+                type="button"
+                onclick="downloadExcel()"
+                class="sm:hidden px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
+              >
+                <span>📥 엑셀</span>
               </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onclick="downloadExcel()"
-            class="hidden sm:inline-flex px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span>엑셀 다운로드 (.xlsx)</span>
-          </button>
+          <div class="hidden sm:flex items-center gap-2">
+            <button
+              type="button"
+              onclick="openRecordEditModal('NEW')"
+              class="inline-flex px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
+            >
+              <span>+ 근태 직접 등록</span>
+            </button>
+            <button
+              type="button"
+              onclick="downloadExcel()"
+              class="inline-flex px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>엑셀 다운로드 (.xlsx)</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -286,7 +428,7 @@
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">퇴근시간</th>
                 <th colspan="3" class="border-r border-b border-slate-200 py-1.5 px-2 bg-sky-50/50 text-sky-900">식사시간</th>
                 <th colspan="4" class="border-r border-b border-slate-200 py-1.5 px-2 bg-indigo-50/40 text-indigo-900">휴계시간</th>
-                <th rowspan="2" class="py-2.5 px-2 w-20">일일데이터</th>
+                <th rowspan="2" class="py-2.5 px-2 w-28">일일데이터</th>
               </tr>
               <tr class="bg-slate-50 font-bold text-slate-600 border-b border-slate-300">
                 <th class="border-r border-slate-200 py-1.5 px-2 w-20">시작</th>
@@ -723,7 +865,7 @@
               return `<tr class="h-3.5 bg-slate-100/90 border-y-2 border-slate-300"><td colspan="13"></td></tr>`;
             }
             return `
-        <tr class="h-8 hover:bg-slate-50/80 transition-colors">
+        <tr class="h-8 hover:bg-slate-50/80 transition-colors" ondblclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" title="더블클릭하거나 [수정] 버튼으로 근태 시간을 편집할 수 있습니다.">
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
           <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.workDate}</td>
@@ -739,7 +881,10 @@
           <td class="px-1.5">
             ${
               r.isFirst && r.hasRecord
-                ? `<button type="button" onclick="resetDailyData('${r.rawEmpId}', '${r.rawEmpName}', '${r.targetDate}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all">초기화</button>`
+                ? `<div class="inline-flex items-center gap-1">
+                    <button type="button" onclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold transition-all">수정</button>
+                    <button type="button" onclick="resetDailyData('${r.rawEmpId}', '${r.rawEmpName}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all">초기화</button>
+                  </div>`
                 : ''
             }
           </td>
@@ -832,7 +977,8 @@
                     <span class="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">${g.workDate}</span>
                     ${
                       g.hasRecord
-                        ? `<button type="button" onclick="resetDailyData('${g.empId}', '${g.empName}', '${g.targetDate}')" class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold">초기화</button>`
+                        ? `<button type="button" onclick="openRecordEditModal('EDIT', '${g.empId}', '${g.targetDate}')" class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold">수정</button>
+                           <button type="button" onclick="resetDailyData('${g.empId}', '${g.empName}', '${g.targetDate}')" class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold">초기화</button>`
                         : ''
                     }
                   </div>
@@ -1522,6 +1668,381 @@
             showToast('소원 수리 내역이 삭제되었습니다.');
           } catch {
             showToast('삭제 중 오류가 발생했습니다.', true);
+          }
+        }
+      );
+    }
+
+    // =========================
+    // 근태 기록 수정 / 신규 직접 등록 모달
+    // =========================
+    let editRecMode = 'EDIT'; // 'EDIT' | 'NEW'
+    let editRecEmpId = '';
+    let editRecDate = '';
+    let editRecMeals = [];
+    let editRecRests = [];
+
+    function normalizeTimeVal(val) {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      if (/^\d{2}:\d{2}$/.test(s)) return `${s}:00`;
+      if (/^\d{2}:\d{2}:\d{2}$/.test(s)) return s;
+      return s;
+    }
+
+    function clearInputVal(id) {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    }
+
+    function applyRecordToEditForm(rec) {
+      document.getElementById('editClockInInput').value = normalizeTimeVal(rec?.clockInTime || '');
+      document.getElementById('editClockOutInput').value = normalizeTimeVal(rec?.clockOutTime || '');
+      editRecMeals = Array.isArray(rec?.meals)
+        ? rec.meals.map((m, idx) => ({
+            id: m.id || `meal_edit_${idx}`,
+            startTime: normalizeTimeVal(m.startTime || ''),
+            endTime: normalizeTimeVal(m.endTime || ''),
+          }))
+        : [];
+      editRecRests = Array.isArray(rec?.rests)
+        ? rec.rests.map((r, idx) => ({
+            id: r.id || `rest_edit_${idx}`,
+            startTime: normalizeTimeVal(r.startTime || ''),
+            endTime: normalizeTimeVal(r.endTime || ''),
+          }))
+        : [];
+      renderEditMealList();
+      renderEditRestList();
+    }
+
+    function getEditDurationBadgeHtml(item, maxSec) {
+      if (!item || !item.startTime) {
+        return `<span class="text-[11px] text-slate-400 font-mono">-</span>`;
+      }
+      if (!item.endTime) {
+        return `<span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold">진행중</span>`;
+      }
+      const st = normalizeTimeVal(item.startTime);
+      const et = normalizeTimeVal(item.endTime);
+      const sec = calcDiffSec(st, et);
+      if (sec === null) return `<span class="text-[11px] text-slate-400 font-mono">-</span>`;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      const mmss = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      const isOver = sec > maxSec;
+      return isOver
+        ? `<span class="px-2 py-0.5 rounded-md bg-[#ffedd5] text-[#c2410c] border border-orange-300 text-[11px] font-mono font-bold whitespace-nowrap">${mmss} 초과</span>`
+        : `<span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-mono font-bold whitespace-nowrap">${mmss} 정상</span>`;
+    }
+
+    function renderEditMealList() {
+      const container = document.getElementById('editMealContainer');
+      const addBtn = document.getElementById('btnAddEditMeal');
+      if (addBtn) {
+        addBtn.classList.toggle('hidden', editRecMeals.length >= 1);
+      }
+      if (editRecMeals.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl px-3.5 py-3 text-center">등록된 식사 기록이 없습니다.</div>`;
+        return;
+      }
+      container.innerHTML = editRecMeals
+        .map(
+          (m, idx) => `
+          <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-1 min-w-[230px]">
+              <input
+                type="time"
+                step="1"
+                value="${m.startTime}"
+                onchange="updateEditMealField(${idx}, 'startTime', this.value)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <span class="text-slate-400 font-bold text-xs">~</span>
+              <input
+                type="time"
+                step="1"
+                value="${m.endTime}"
+                onchange="updateEditMealField(${idx}, 'endTime', this.value)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div class="flex items-center gap-1.5 ml-auto">
+              ${getEditDurationBadgeHtml(m, 3600)}
+              <button
+                type="button"
+                onclick="removeEditMeal(${idx})"
+                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all"
+              >
+                삭제
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function renderEditRestList() {
+      const container = document.getElementById('editRestContainer');
+      if (editRecRests.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl px-3.5 py-3 text-center">등록된 휴게 기록이 없습니다.</div>`;
+        return;
+      }
+      container.innerHTML = editRecRests
+        .map(
+          (r, idx) => `
+          <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <span class="text-[11px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-1.5 py-0.5 shrink-0">#${idx + 1}</span>
+            <div class="flex items-center gap-1.5 flex-1 min-w-[210px]">
+              <input
+                type="time"
+                step="1"
+                value="${r.startTime}"
+                onchange="updateEditRestField(${idx}, 'startTime', this.value)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <span class="text-slate-400 font-bold text-xs">~</span>
+              <input
+                type="time"
+                step="1"
+                value="${r.endTime}"
+                onchange="updateEditRestField(${idx}, 'endTime', this.value)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            <div class="flex items-center gap-1.5 ml-auto">
+              ${getEditDurationBadgeHtml(r, 600)}
+              <button
+                type="button"
+                onclick="removeEditRest(${idx})"
+                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all"
+              >
+                삭제
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function addEditMeal() {
+      if (editRecMeals.length >= 1) return;
+      editRecMeals.push({ id: `meal_${Date.now()}`, startTime: '', endTime: '' });
+      renderEditMealList();
+    }
+
+    function removeEditMeal(idx) {
+      editRecMeals.splice(idx, 1);
+      renderEditMealList();
+    }
+
+    function updateEditMealField(idx, field, val) {
+      if (!editRecMeals[idx]) return;
+      editRecMeals[idx][field] = normalizeTimeVal(val);
+      renderEditMealList();
+    }
+
+    function addEditRest() {
+      editRecRests.push({ id: `rest_${Date.now()}_${editRecRests.length}`, startTime: '', endTime: '' });
+      renderEditRestList();
+    }
+
+    function removeEditRest(idx) {
+      editRecRests.splice(idx, 1);
+      renderEditRestList();
+    }
+
+    function updateEditRestField(idx, field, val) {
+      if (!editRecRests[idx]) return;
+      editRecRests[idx][field] = normalizeTimeVal(val);
+      renderEditRestList();
+    }
+
+    async function onEditRecTargetChange() {
+      const empId = document.getElementById('editRecEmpSelect').value;
+      const date = document.getElementById('editRecDateInput').value;
+      editRecEmpId = empId;
+      editRecDate = date;
+      const hintEl = document.getElementById('editRecExistingHint');
+      if (hintEl) hintEl.classList.add('hidden');
+
+      if (!empId || !date) {
+        applyRecordToEditForm(null);
+        return;
+      }
+
+      let existingRec = statsRecordsByDate[date]?.[empId] || null;
+
+      // 현재 조회 범위에 없는 날짜라면 서버에서 해당 날짜 기록을 한 번 확인
+      if (!statsRecordsByDate[date]) {
+        try {
+          const resp = await fetch('/api/attendance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'query_stats', startDate: date, endDate: date }),
+          });
+          const data = await resp.json();
+          if (data.ok && data.recordsByDate?.[date]) {
+            existingRec = data.recordsByDate[date][empId] || null;
+          }
+        } catch {}
+      }
+
+      const hasData = Boolean(
+        existingRec &&
+          (existingRec.clockInTime ||
+            existingRec.clockOutTime ||
+            (existingRec.meals && existingRec.meals.length > 0) ||
+            (existingRec.rests && existingRec.rests.length > 0))
+      );
+
+      if (hasData && hintEl) {
+        hintEl.classList.remove('hidden');
+      }
+      applyRecordToEditForm(hasData ? existingRec : null);
+    }
+
+    async function openRecordEditModal(mode, empId = '', date = '') {
+      editRecMode = mode === 'NEW' ? 'NEW' : 'EDIT';
+      const titleEl = document.getElementById('recordEditTitle');
+      const lockedBox = document.getElementById('editRecLockedInfo');
+      const selectBox = document.getElementById('editRecSelectBox');
+      const hintEl = document.getElementById('editRecExistingHint');
+
+      if (hintEl) hintEl.classList.add('hidden');
+
+      if (editRecMode === 'NEW') {
+        if (!employees || employees.length === 0) {
+          showToast('등록된 상담사가 없습니다.', true);
+          return;
+        }
+        titleEl.textContent = '➕ 근태 기록 직접 등록';
+        lockedBox.classList.add('hidden');
+        selectBox.classList.remove('hidden');
+
+        const sel = document.getElementById('editRecEmpSelect');
+        sel.innerHTML = employees
+          .map((e) => `<option value="${e.empId}">${e.name} (자리 ${e.seatNo} / ${e.empId})</option>`)
+          .join('');
+        sel.value = selectedFilterEmpId !== 'ALL' ? selectedFilterEmpId : employees[0].empId;
+
+        const defaultDate = document.getElementById('startDateInput').value || todayDate;
+        document.getElementById('editRecDateInput').value = defaultDate;
+
+        document.getElementById('recordEditModal').classList.remove('hidden');
+        document.getElementById('recordEditModal').classList.add('flex');
+        await onEditRecTargetChange();
+      } else {
+        titleEl.textContent = '📝 근태 기록 수정';
+        selectBox.classList.add('hidden');
+        lockedBox.classList.remove('hidden');
+
+        editRecEmpId = empId;
+        editRecDate = date;
+        const emp = employees.find((e) => e.empId === empId);
+        document.getElementById('editRecLockedEmpName').textContent = emp ? emp.name : empId;
+        document.getElementById('editRecLockedEmpId').textContent = emp ? `(자리 ${emp.seatNo} · ${emp.empId})` : empId;
+        document.getElementById('editRecLockedDate').textContent = date;
+
+        const existingRec = statsRecordsByDate[date]?.[empId] || null;
+        applyRecordToEditForm(existingRec);
+
+        document.getElementById('recordEditModal').classList.remove('hidden');
+        document.getElementById('recordEditModal').classList.add('flex');
+      }
+    }
+
+    function closeRecordEditModal() {
+      document.getElementById('recordEditModal').classList.add('hidden');
+      document.getElementById('recordEditModal').classList.remove('flex');
+    }
+
+    function saveRecordEdit() {
+      const targetEmpId = editRecMode === 'NEW' ? document.getElementById('editRecEmpSelect').value : editRecEmpId;
+      const targetDate = editRecMode === 'NEW' ? document.getElementById('editRecDateInput').value : editRecDate;
+
+      if (!targetEmpId) {
+        showToast('상담사를 선택해 주세요.', true);
+        return;
+      }
+      if (!targetDate) {
+        showToast('날짜를 선택해 주세요.', true);
+        return;
+      }
+
+      const clockInTime = normalizeTimeVal(document.getElementById('editClockInInput').value);
+      const clockOutTime = normalizeTimeVal(document.getElementById('editClockOutInput').value);
+
+      for (const m of editRecMeals) {
+        if (!m.startTime && m.endTime) {
+          showToast('식사 시작 시간을 입력해 주세요.', true);
+          return;
+        }
+      }
+      for (const r of editRecRests) {
+        if (!r.startTime && r.endTime) {
+          showToast('휴게 시작 시간을 입력해 주세요.', true);
+          return;
+        }
+      }
+
+      const payloadRecord = {
+        clockInTime,
+        clockOutTime,
+        meals: editRecMeals
+          .filter((m) => m.startTime || m.endTime)
+          .map((m) => ({
+            id: m.id,
+            startTime: normalizeTimeVal(m.startTime),
+            endTime: normalizeTimeVal(m.endTime),
+          })),
+        rests: editRecRests
+          .filter((r) => r.startTime || r.endTime)
+          .map((r) => ({
+            id: r.id,
+            startTime: normalizeTimeVal(r.startTime),
+            endTime: normalizeTimeVal(r.endTime),
+          })),
+      };
+
+      const emp = employees.find((e) => e.empId === targetEmpId);
+      const empLabel = emp ? emp.name : targetEmpId;
+
+      openPinConfirmModal(
+        '근태 기록 저장 확인',
+        `<strong>${empLabel}</strong> 상담사의 <strong>${targetDate}</strong> 근태 기록을 저장합니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        async (confirmPin) => {
+          try {
+            const resp = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'admin_update_record',
+                confirmPin,
+                date: targetDate,
+                empId: targetEmpId,
+                updatedRecord: payloadRecord,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+              showToast(data.error || '저장 실패', true);
+              return;
+            }
+            closeRecordEditModal();
+            showToast(`${empLabel} 상담사의 ${targetDate} 근태 기록이 저장되었습니다.`);
+
+            // 등록/수정한 날짜가 현재 조회 기간 밖이면 자동으로 기간을 확장하여 바로 표시
+            const sInput = document.getElementById('startDateInput');
+            const eInput = document.getElementById('endDateInput');
+            if (sInput.value && targetDate < sInput.value) sInput.value = targetDate;
+            if (eInput.value && targetDate > eInput.value) eInput.value = targetDate;
+
+            await fetchStats();
+          } catch {
+            showToast('저장 중 서버 오류가 발생했습니다.', true);
           }
         }
       );
