@@ -644,15 +644,30 @@
             const rest = rests[i] || null;
             const prevRest = i > 0 ? rests[i - 1] : null;
 
+            // 휴게간격 계산:
+            // - 첫 번째 휴게: 출근시간 ~ 첫 휴게 시작
+            // - 이후 휴게: 이전 휴게 끝 ~ 현재 휴게 시작
+            // - 단, 식사 종료 시간이 기준 시각보다 나중이고 현재 휴게 시작보다 이전이면 (식사 후 첫 휴게) '식사 종료 시간'을 기준으로 계산
             let restGapText = '';
+            const primaryMeal = meals.length > 0 ? meals[0] : null;
             const baseTimeStr = i === 0 ? rec?.clockInTime : prevRest?.endTime;
-            if (rest && rest.startTime && baseTimeStr) {
-              const baseSec = timeToSec(baseTimeStr);
+            if (rest && rest.startTime) {
               const curStartSec = timeToSec(rest.startTime);
+              let baseSec = baseTimeStr ? timeToSec(baseTimeStr) : null;
+
+              if (curStartSec !== null && primaryMeal && primaryMeal.endTime) {
+                const mealEndSec = timeToSec(primaryMeal.endTime);
+                if (mealEndSec !== null && mealEndSec <= curStartSec) {
+                  if (baseSec === null || mealEndSec > baseSec) {
+                    baseSec = mealEndSec;
+                  }
+                }
+              }
+
               if (baseSec !== null && curStartSec !== null) {
                 let diffSec = curStartSec - baseSec;
                 if (diffSec < 0) diffSec += 24 * 3600;
-                const totalMin = Math.round(diffSec / 60);
+                const totalMin = Math.floor(diffSec / 60);
                 const h = Math.floor(totalMin / 60);
                 const m = totalMin % 60;
                 restGapText = h > 0 ? `${h}시간 ${m}분` : `${m}분`;
