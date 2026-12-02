@@ -166,8 +166,11 @@
             </div>
             <input
               id="editClockInInput"
-              type="time"
-              step="1"
+              type="text"
+              inputmode="numeric"
+              maxlength="8"
+              placeholder="09:30:00 (숫자 6자리 입력 가능)"
+              onblur="formatTimeInputEl(this)"
               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>
@@ -178,8 +181,11 @@
             </div>
             <input
               id="editClockOutInput"
-              type="time"
-              step="1"
+              type="text"
+              inputmode="numeric"
+              maxlength="8"
+              placeholder="19:00:00 (숫자 6자리 입력 가능)"
+              onblur="formatTimeInputEl(this)"
               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>
@@ -1685,9 +1691,37 @@
     function normalizeTimeVal(val) {
       const s = String(val || '').trim();
       if (!s) return '';
-      if (/^\d{2}:\d{2}$/.test(s)) return `${s}:00`;
-      if (/^\d{2}:\d{2}:\d{2}$/.test(s)) return s;
+      // 숫자 6자리(예: 103000 -> 10:30:00) 또는 4자리(예: 1030 -> 10:30:00) 자동 변환
+      if (/^\d{6}$/.test(s)) {
+        return `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}`;
+      }
+      if (/^\d{4}$/.test(s)) {
+        return `${s.slice(0, 2)}:${s.slice(2, 4)}:00`;
+      }
+      const m = s.match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/);
+      if (m) {
+        const hh = String(Number(m[1])).padStart(2, '0');
+        const mm = String(Number(m[2])).padStart(2, '0');
+        const ss = String(Number(m[3] || 0)).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      }
       return s;
+    }
+
+    function isValidTimeVal(val) {
+      if (!val) return true;
+      const m = String(val).match(/^(\d{2}):(\d{2}):(\d{2})$/);
+      if (!m) return false;
+      const hh = Number(m[1]);
+      const mm = Number(m[2]);
+      const ss = Number(m[3]);
+      return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59;
+    }
+
+    function formatTimeInputEl(el) {
+      if (!el) return;
+      const normalized = normalizeTimeVal(el.value);
+      el.value = normalized;
     }
 
     function clearInputVal(id) {
@@ -1725,6 +1759,9 @@
       }
       const st = normalizeTimeVal(item.startTime);
       const et = normalizeTimeVal(item.endTime);
+      if (!isValidTimeVal(st) || !isValidTimeVal(et)) {
+        return `<span class="text-[11px] text-slate-400 font-mono">-</span>`;
+      }
       const sec = calcDiffSec(st, et);
       if (sec === null) return `<span class="text-[11px] text-slate-400 font-mono">-</span>`;
       const m = Math.floor(sec / 60);
@@ -1752,23 +1789,29 @@
           <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
             <div class="flex items-center gap-1.5 flex-1 min-w-[230px]">
               <input
-                type="time"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="13:00:00"
                 value="${m.startTime}"
-                onchange="updateEditMealField(${idx}, 'startTime', this.value)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                oninput="updateEditMealField(${idx}, 'startTime', this.value, false)"
+                onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'startTime', this.value, true)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <span class="text-slate-400 font-bold text-xs">~</span>
               <input
-                type="time"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="14:00:00"
                 value="${m.endTime}"
-                onchange="updateEditMealField(${idx}, 'endTime', this.value)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                oninput="updateEditMealField(${idx}, 'endTime', this.value, false)"
+                onblur="this.value = normalizeTimeVal(this.value); updateEditMealField(${idx}, 'endTime', this.value, true)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
             <div class="flex items-center gap-1.5 ml-auto">
-              ${getEditDurationBadgeHtml(m, 3600)}
+              <span id="editMealBadge_${idx}">${getEditDurationBadgeHtml(m, 3600)}</span>
               <button
                 type="button"
                 onclick="removeEditMeal(${idx})"
@@ -1796,23 +1839,29 @@
             <span class="text-[11px] font-extrabold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-1.5 py-0.5 shrink-0">#${idx + 1}</span>
             <div class="flex items-center gap-1.5 flex-1 min-w-[210px]">
               <input
-                type="time"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="14:30:00"
                 value="${r.startTime}"
-                onchange="updateEditRestField(${idx}, 'startTime', this.value)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                oninput="updateEditRestField(${idx}, 'startTime', this.value, false)"
+                onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'startTime', this.value, true)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
               <span class="text-slate-400 font-bold text-xs">~</span>
               <input
-                type="time"
-                step="1"
+                type="text"
+                inputmode="numeric"
+                maxlength="8"
+                placeholder="14:40:00"
                 value="${r.endTime}"
-                onchange="updateEditRestField(${idx}, 'endTime', this.value)"
-                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                oninput="updateEditRestField(${idx}, 'endTime', this.value, false)"
+                onblur="this.value = normalizeTimeVal(this.value); updateEditRestField(${idx}, 'endTime', this.value, true)"
+                class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-center bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <div class="flex items-center gap-1.5 ml-auto">
-              ${getEditDurationBadgeHtml(r, 600)}
+              <span id="editRestBadge_${idx}">${getEditDurationBadgeHtml(r, 600)}</span>
               <button
                 type="button"
                 onclick="removeEditRest(${idx})"
@@ -1838,10 +1887,13 @@
       renderEditMealList();
     }
 
-    function updateEditMealField(idx, field, val) {
+    function updateEditMealField(idx, field, val, shouldNormalize) {
       if (!editRecMeals[idx]) return;
-      editRecMeals[idx][field] = normalizeTimeVal(val);
-      renderEditMealList();
+      editRecMeals[idx][field] = shouldNormalize ? normalizeTimeVal(val) : String(val || '').trim();
+      const badgeEl = document.getElementById(`editMealBadge_${idx}`);
+      if (badgeEl) {
+        badgeEl.innerHTML = getEditDurationBadgeHtml(editRecMeals[idx], 3600);
+      }
     }
 
     function addEditRest() {
@@ -1854,10 +1906,13 @@
       renderEditRestList();
     }
 
-    function updateEditRestField(idx, field, val) {
+    function updateEditRestField(idx, field, val, shouldNormalize) {
       if (!editRecRests[idx]) return;
-      editRecRests[idx][field] = normalizeTimeVal(val);
-      renderEditRestList();
+      editRecRests[idx][field] = shouldNormalize ? normalizeTimeVal(val) : String(val || '').trim();
+      const badgeEl = document.getElementById(`editRestBadge_${idx}`);
+      if (badgeEl) {
+        badgeEl.innerHTML = getEditDurationBadgeHtml(editRecRests[idx], 600);
+      }
     }
 
     async function onEditRecTargetChange() {
@@ -1975,15 +2030,32 @@
       const clockInTime = normalizeTimeVal(document.getElementById('editClockInInput').value);
       const clockOutTime = normalizeTimeVal(document.getElementById('editClockOutInput').value);
 
+      if (!isValidTimeVal(clockInTime) || !isValidTimeVal(clockOutTime)) {
+        showToast('출근/퇴근 시간 형식이 올바르지 않습니다. (예: 09:30:00 또는 093000)', true);
+        return;
+      }
+
       for (const m of editRecMeals) {
-        if (!m.startTime && m.endTime) {
+        const st = normalizeTimeVal(m.startTime);
+        const et = normalizeTimeVal(m.endTime);
+        if (!st && et) {
           showToast('식사 시작 시간을 입력해 주세요.', true);
+          return;
+        }
+        if (!isValidTimeVal(st) || !isValidTimeVal(et)) {
+          showToast('식사 시간 형식이 올바르지 않습니다. (예: 13:00:00 또는 130000)', true);
           return;
         }
       }
       for (const r of editRecRests) {
-        if (!r.startTime && r.endTime) {
+        const st = normalizeTimeVal(r.startTime);
+        const et = normalizeTimeVal(r.endTime);
+        if (!st && et) {
           showToast('휴게 시작 시간을 입력해 주세요.', true);
+          return;
+        }
+        if (!isValidTimeVal(st) || !isValidTimeVal(et)) {
+          showToast('휴게 시간 형식이 올바르지 않습니다. (예: 14:30:00 또는 143000)', true);
           return;
         }
       }
