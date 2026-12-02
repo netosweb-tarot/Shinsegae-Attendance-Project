@@ -814,7 +814,7 @@
           const mealText = rec.meals?.length
             ? rec.meals
                 .map((m) => {
-                  const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '시간초과') : '';
+                  const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '초과') : '';
                   const durText = m.endTime ? `(${getExactDurationMMSS(m)})` : '';
                   return `<div class="grid grid-cols-[126px_46px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
@@ -828,7 +828,7 @@
           const restText = rec.rests?.length
             ? rec.rests
                 .map((r) => {
-                  const badge = r.endTime ? makeBadge(evalRest(r), '정상', '시간초과') : '';
+                  const badge = r.endTime ? makeBadge(evalRest(r), '정상', '초과') : '';
                   const durText = r.endTime ? `(${getExactDurationMMSS(r)})` : '';
                   return `<div class="grid grid-cols-[126px_46px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
