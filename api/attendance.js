@@ -197,6 +197,29 @@ async function kvMGet(keys) {
   return keys.map((k) => db[k] ?? null);
 }
 
+async function kvDel(key) {
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['DEL', key]),
+    });
+    if (!resp.ok) {
+      throw new Error(`Upstash DEL error (${resp.status})`);
+    }
+    return true;
+  }
+
+  const db = readLocalDb();
+  delete db[key];
+  writeLocalDb(db);
+  return true;
+}
+
 // Get current KST Date and Time
 function getKstNow() {
   const now = new Date();
@@ -259,13 +282,54 @@ async function verifyAdminPin(pin) {
   return savedHash === hashPassword(pin);
 }
 
-async function getDailyData(dateStr) {
-  const key = `ssg_att:daily:${dateStr}`;
-  let daily = await kvGet(key);
-  if (!daily) {
-    daily = {};
+// 상담사별 독립 키(ssg_att:emp_daily:{date}:{empId}) 사용으로 동시 타각 시 타인 데이터 덮어쓰기(Race Condition) 원천 차단
+function empDailyKey(dateStr, empId) {
+  return `ssg_att:emp_daily:${dateStr}:${empId}`;
+}
+
+async function getEmployeeDailyRecord(dateStr, empId) {
+  const empRec = await kvGet(empDailyKey(dateStr, empId));
+  if (empRec !== null && empRec !== undefined) {
+    return empRec && empRec._deleted ? null : empRec;
   }
-  return daily;
+  // 하위 호환: 기존 통합 키(ssg_att:daily:{date})에 저장된 데이터가 있으면 불러옴
+  const legacyDaily = await kvGet(`ssg_att:daily:${dateStr}`);
+  if (legacyDaily && legacyDaily[empId]) {
+    return legacyDaily[empId];
+  }
+  return null;
+}
+
+async function setEmployeeDailyRecord(dateStr, empId, record) {
+  if (record === null) {
+    // 레거시 통합 키에 남아있을 수 있는 과거 데이터까지 확실히 덮어쓰기 위해 _deleted 마커 저장
+    await kvSet(empDailyKey(dateStr, empId), { _deleted: true });
+  } else {
+    await kvSet(empDailyKey(dateStr, empId), record);
+  }
+}
+
+async function getDailyData(dateStr, employeesList = null) {
+  const employees = employeesList || (await getEmployees());
+  const legacyKey = `ssg_att:daily:${dateStr}`;
+  const empKeys = employees.map((e) => empDailyKey(dateStr, e.empId));
+  const values = await kvMGet([legacyKey, ...empKeys]);
+
+  const legacyDaily = (values[0] && typeof values[0] === 'object') ? values[0] : {};
+  const merged = { ...legacyDaily };
+
+  employees.forEach((emp, idx) => {
+    const empVal = values[idx + 1];
+    if (empVal !== null && empVal !== undefined) {
+      if (empVal._deleted) {
+        delete merged[emp.empId];
+      } else {
+        merged[emp.empId] = empVal;
+      }
+    }
+  });
+
+  return merged;
 }
 
 function getDateRangeArray(startDate, endDate) {
@@ -302,7 +366,7 @@ export default async function handler(req, res) {
     if (action === 'init') {
       const dateStr = body.date || nowKst.dateStr;
       const employees = await getEmployees();
-      const daily = await getDailyData(dateStr);
+      const daily = await getDailyData(dateStr, employees);
       return res.status(200).json({
         ok: true,
         serverDate: nowKst.dateStr,
@@ -313,7 +377,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // 2. 근태 타각 (출근 / 퇴근 / 휴식 토글 / 식사 토글)
+    // 2. 근태 타각 (출근 / 퇴근 / 휴식 토글 / 식사 토글) — 상담사별 독립 키에만 저장하여 동시 접속 덮어쓰기 0%
     if (action === 'punch') {
       const { empId, punchType, date } = body;
       const targetDate = date || nowKst.dateStr;
@@ -326,9 +390,8 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: '해당 상담사 정보를 찾을 수 없습니다.' });
       }
 
-      const key = `ssg_att:daily:${targetDate}`;
-      const daily = await getDailyData(targetDate);
-      const record = daily[empId] || {
+      const existingRec = await getEmployeeDailyRecord(targetDate, empId);
+      const record = existingRec || {
         empId,
         workDate: targetDate,
         clockInDate: '',
@@ -437,20 +500,20 @@ export default async function handler(req, res) {
         if (String(body.confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
           return res.status(401).json({ error: '초기화 비밀번호가 일치하지 않습니다.' });
         }
-        delete daily[empId];
-        await kvSet(key, daily);
-        return res.status(200).json({ ok: true, record: null, daily });
+        await setEmployeeDailyRecord(targetDate, empId, null);
+        const updatedDaily = await getDailyData(targetDate, employees);
+        return res.status(200).json({ ok: true, record: null, daily: updatedDaily });
       } else {
         return res.status(400).json({ error: '알 수 없는 요청입니다.' });
       }
 
-      daily[empId] = record;
-      await kvSet(key, daily);
+      await setEmployeeDailyRecord(targetDate, empId, record);
+      const updatedDaily = await getDailyData(targetDate, employees);
 
       return res.status(200).json({
         ok: true,
         record,
-        daily,
+        daily: updatedDaily,
         serverTime: timeStr,
       });
     }
@@ -465,7 +528,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 4. 관리자 기간별/상담사별 근태 통계 조회
+    // 4. 관리자 기간별/상담사별 근태 통계 조회 (레거시 통합 키 + 상담사별 독립 키 모두 병합 조회)
     if (action === 'query_stats') {
       const { startDate, endDate } = body;
       const sDate = startDate || nowKst.dateStr;
@@ -473,18 +536,36 @@ export default async function handler(req, res) {
       const dates = getDateRangeArray(sDate, eDate);
       const employees = await getEmployees();
 
-      // Seed 2026-11-28 if included
-      if (dates.includes('2026-11-28')) {
-        await getDailyData('2026-11-28');
+      const legacyKeys = dates.map((d) => `ssg_att:daily:${d}`);
+      const empKeys = [];
+      for (const d of dates) {
+        for (const emp of employees) {
+          empKeys.push(empDailyKey(d, emp.empId));
+        }
       }
 
-      const keys = dates.map((d) => `ssg_att:daily:${d}`);
-      const dailyList = await kvMGet(keys);
+      const allKeys = [...legacyKeys, ...empKeys];
+      const allValues = await kvMGet(allKeys);
 
       const recordsByDate = {};
-      dates.forEach((d, idx) => {
-        recordsByDate[d] = dailyList[idx] || {};
+      dates.forEach((d, dIdx) => {
+        const legacyDaily = (allValues[dIdx] && typeof allValues[dIdx] === 'object') ? allValues[dIdx] : {};
+        recordsByDate[d] = { ...legacyDaily };
       });
+
+      let offset = legacyKeys.length;
+      for (const d of dates) {
+        for (const emp of employees) {
+          const empVal = allValues[offset++];
+          if (empVal !== null && empVal !== undefined) {
+            if (empVal._deleted) {
+              delete recordsByDate[d][emp.empId];
+            } else {
+              recordsByDate[d][emp.empId] = empVal;
+            }
+          }
+        }
+      }
 
       return res.status(200).json({
         ok: true,
@@ -658,14 +739,8 @@ export default async function handler(req, res) {
       if (!(await verifyAdminPin(pin))) {
         return res.status(401).json({ error: '관리자 인증이 필요합니다.' });
       }
-      const key = `ssg_att:daily:${date}`;
+      await setEmployeeDailyRecord(date, empId, updatedRecord);
       const daily = await getDailyData(date);
-      if (updatedRecord === null) {
-        delete daily[empId];
-      } else {
-        daily[empId] = updatedRecord;
-      }
-      await kvSet(key, daily);
       return res.status(200).json({ ok: true, daily });
     }
 
