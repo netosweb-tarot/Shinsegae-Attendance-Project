@@ -458,10 +458,13 @@
       return e >= s ? e - s : e + 86400 - s;
     }
 
-    function getExactDurationMin(item) {
-      if (!item || !item.startTime || !item.endTime) return 0;
+    function getExactDurationMMSS(item) {
+      if (!item || !item.startTime || !item.endTime) return '00:00';
       const sec = calcDiffSec(item.startTime, item.endTime);
-      return sec !== null ? Math.floor(sec / 60) : Number(item.durationMin ?? 0);
+      if (sec === null) return `${String(Number(item.durationMin ?? 0)).padStart(2, '0')}:00`;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
     function evalMeal(meal) {
@@ -673,11 +676,11 @@
               outTime: first ? rec?.clockOutTime || '' : '',
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
-              mDur: meal?.startTime ? (meal.endTime ? `${getExactDurationMin(meal)}분` : '진행중') : '',
+              mDur: meal?.startTime ? (meal.endTime ? getExactDurationMMSS(meal) : '진행중') : '',
               mStatus,
               rStart: rest?.startTime || '',
               rEnd: rest?.endTime || '',
-              rDur: rest?.startTime ? (rest.endTime ? `${getExactDurationMin(rest)}분` : '진행중') : '',
+              rDur: rest?.startTime ? (rest.endTime ? getExactDurationMMSS(rest) : '진행중') : '',
               rGap: restGapText,
               rStatus,
             });
@@ -713,10 +716,10 @@
           <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.outTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mEnd}</td>
-          <td class="border-r border-slate-200 px-2 ${getStatusClass(r.mStatus)}">${r.mDur}</td>
+          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mDur}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rStart}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rEnd}</td>
-          <td class="border-r border-slate-200 px-2 ${getStatusClass(r.rStatus)}">${r.rDur}</td>
+          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rDur}</td>
           <td class="border-r border-slate-200 px-2 font-medium text-slate-700 bg-slate-50/60">${r.rGap}</td>
           <td class="px-1.5">
             ${
