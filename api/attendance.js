@@ -253,7 +253,7 @@ function calcDurationMinutes(startTime, endTime) {
   if (diffSec < 0) {
     diffSec += 24 * 3600;
   }
-  return Math.round(diffSec / 60);
+  return Math.floor(diffSec / 60);
 }
 
 async function getEmployees() {

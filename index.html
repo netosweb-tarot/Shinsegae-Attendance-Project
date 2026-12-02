@@ -632,14 +632,36 @@
       return sec <= limit ? 'blue' : 'red';
     }
 
+    // 실제 경과 초(seconds) 계산 헬퍼
+    function calcDiffSec(startTime, endTime) {
+      if (!startTime || !endTime) return null;
+      const s = timeToSec(startTime);
+      const e = timeToSec(endTime);
+      if (s === null || e === null) return null;
+      return e >= s ? e - s : e + 86400 - s;
+    }
+
+    // 내림(Math.floor) 분 계산 (예: 9분 38초 -> 9분)
+    function getExactDurationMin(item) {
+      if (!item || !item.startTime || !item.endTime) return 0;
+      const sec = calcDiffSec(item.startTime, item.endTime);
+      return sec !== null ? Math.floor(sec / 60) : Number(item.durationMin ?? 0);
+    }
+
+    // 식사 판정: 실제 경과 초가 60분(3600초) 이하 정상, 3600초 초과 시 시간초과
     function evalMeal(meal) {
-      if (!meal || !meal.startTime) return '';
+      if (!meal || !meal.startTime || !meal.endTime) return '';
+      const sec = calcDiffSec(meal.startTime, meal.endTime);
+      if (sec !== null) return sec <= 3600 ? 'blue' : 'red';
       return Number(meal.durationMin ?? 0) <= 60 ? 'blue' : 'red';
     }
 
+    // 휴게 판정: 실제 경과 초가 10분(600초) 이하 정상, 600초 초과 시 시간초과
     function evalRest(rest) {
-      if (!rest || !rest.startTime) return '';
-      return Number(rest.durationMin ?? 0) < 10 ? 'blue' : 'red';
+      if (!rest || !rest.startTime || !rest.endTime) return '';
+      const sec = calcDiffSec(rest.startTime, rest.endTime);
+      if (sec !== null) return sec <= 600 ? 'blue' : 'red';
+      return Number(rest.durationMin ?? 0) <= 10 ? 'blue' : 'red';
     }
 
     // 금일 기록 펼치기 / 접기 토글 시 창 높이도 내용 외곽 크기에 맞게 자동 조정
@@ -746,7 +768,7 @@
         const lastMeal = rec.meals[0];
         btnMeal.className = 'punch-card btn-meal-default h-28 rounded-2xl flex flex-col items-center justify-center px-3 ring-4 ring-emerald-200';
         lblMeal.textContent = '식사완료';
-        subMeal.textContent = `${lastMeal.durationMin}분 (취소클릭)`;
+        subMeal.textContent = `${getExactDurationMin(lastMeal)}분 (취소클릭)`;
         subMeal.classList.remove('hidden');
       } else {
         btnMeal.className = 'punch-card btn-meal-default h-28 rounded-2xl flex flex-col items-center justify-center px-3';
@@ -790,7 +812,7 @@
             ? rec.meals
                 .map((m) => {
                   const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '시간초과') : '';
-                  const durText = m.endTime ? `(${m.durationMin}분)` : '';
+                  const durText = m.endTime ? `(${getExactDurationMin(m)}분)` : '';
                   return `<div class="grid grid-cols-[126px_40px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>
@@ -804,7 +826,7 @@
             ? rec.rests
                 .map((r) => {
                   const badge = r.endTime ? makeBadge(evalRest(r), '정상', '시간초과') : '';
-                  const durText = r.endTime ? `(${r.durationMin}분)` : '';
+                  const durText = r.endTime ? `(${getExactDurationMin(r)}분)` : '';
                   return `<div class="grid grid-cols-[126px_40px_54px] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="text-right text-slate-600">${durText}</strong>

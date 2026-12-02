@@ -450,14 +450,32 @@
       return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
     }
 
+    function calcDiffSec(startTime, endTime) {
+      if (!startTime || !endTime) return null;
+      const s = timeToSec(startTime);
+      const e = timeToSec(endTime);
+      if (s === null || e === null) return null;
+      return e >= s ? e - s : e + 86400 - s;
+    }
+
+    function getExactDurationMin(item) {
+      if (!item || !item.startTime || !item.endTime) return 0;
+      const sec = calcDiffSec(item.startTime, item.endTime);
+      return sec !== null ? Math.floor(sec / 60) : Number(item.durationMin ?? 0);
+    }
+
     function evalMeal(meal) {
       if (!meal || !meal.startTime || !meal.endTime) return '';
+      const sec = calcDiffSec(meal.startTime, meal.endTime);
+      if (sec !== null) return sec > 3600 ? 'orange' : '';
       return Number(meal.durationMin ?? 0) > 60 ? 'orange' : '';
     }
 
     function evalRest(rest) {
       if (!rest || !rest.startTime || !rest.endTime) return '';
-      return Number(rest.durationMin ?? 0) >= 10 ? 'orange' : '';
+      const sec = calcDiffSec(rest.startTime, rest.endTime);
+      if (sec !== null) return sec > 600 ? 'orange' : '';
+      return Number(rest.durationMin ?? 0) > 10 ? 'orange' : '';
     }
 
     function getStatusClass(status) {
@@ -655,11 +673,11 @@
               outTime: first ? rec?.clockOutTime || '' : '',
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
-              mDur: meal?.startTime ? (meal.endTime ? `${meal.durationMin}분` : '진행중') : '',
+              mDur: meal?.startTime ? (meal.endTime ? `${getExactDurationMin(meal)}분` : '진행중') : '',
               mStatus,
               rStart: rest?.startTime || '',
               rEnd: rest?.endTime || '',
-              rDur: rest?.startTime ? (rest.endTime ? `${rest.durationMin}분` : '진행중') : '',
+              rDur: rest?.startTime ? (rest.endTime ? `${getExactDurationMin(rest)}분` : '진행중') : '',
               rGap: restGapText,
               rStatus,
             });
