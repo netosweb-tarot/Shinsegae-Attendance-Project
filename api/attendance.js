@@ -220,6 +220,84 @@ async function kvDel(key) {
   return true;
 }
 
+async function kvScanKeys(pattern) {
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    const found = [];
+    let cursor = '0';
+    let guard = 0;
+    do {
+      const resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['SCAN', cursor, 'MATCH', pattern, 'COUNT', 200]),
+      });
+      if (!resp.ok) {
+        throw new Error(`Upstash SCAN error (${resp.status})`);
+      }
+      const data = await resp.json();
+      const resArr = Array.isArray(data.result) ? data.result : ['0', []];
+      cursor = String(resArr[0] ?? '0');
+      const batch = Array.isArray(resArr[1]) ? resArr[1] : [];
+      found.push(...batch);
+      guard++;
+    } while (cursor !== '0' && guard < 100);
+    return found;
+  }
+
+  const db = readLocalDb();
+  const regex = new RegExp(
+    '^' +
+      String(pattern)
+        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '.*') +
+      '$'
+  );
+  return Object.keys(db).filter((k) => regex.test(k));
+}
+
+async function kvDelMany(keys) {
+  if (!keys || keys.length === 0) return 0;
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    let deleted = 0;
+    for (let i = 0; i < keys.length; i += 100) {
+      const chunk = keys.slice(i, i + 100);
+      const resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['DEL', ...chunk]),
+      });
+      if (!resp.ok) {
+        throw new Error(`Upstash DEL error (${resp.status})`);
+      }
+      deleted += chunk.length;
+    }
+    return deleted;
+  }
+
+  const db = readLocalDb();
+  let deleted = 0;
+  for (const k of keys) {
+    if (k in db) {
+      delete db[k];
+      deleted++;
+    }
+  }
+  writeLocalDb(db);
+  return deleted;
+}
+
+function isActiveEmp(emp) {
+  return Boolean(emp && emp.status !== 'RESIGNED');
+}
+
 // Get current KST Date and Time
 function getKstNow() {
   const now = new Date();
@@ -601,7 +679,7 @@ export default async function handler(req, res) {
 
       const employees = await getEmployees();
       const seatNoStr = String(employee.seatNo).trim();
-      const idx = employees.findIndex((e) => String(e.seatNo) === seatNoStr);
+      const idx = employees.findIndex((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr);
 
       // 이미 다른 PC에서 잠금(lockToken)된 자리인지 확인
       if (idx !== -1 && employees[idx].lockToken && employees[idx].lockToken !== clientLockToken) {
@@ -676,21 +754,25 @@ export default async function handler(req, res) {
 
       const employees = await getEmployees();
       const seatNoStr = String(employee.seatNo).trim();
-      const existingBySeat = employees.find((e) => String(e.seatNo) === seatNoStr);
-
-      const cleanEmp = {
-        empId: String(employee.empId || existingBySeat?.empId || `${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}${seatNoStr}`).trim(),
-        name: String(employee.name).trim(),
-        department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
-        seatNo: seatNoStr,
-        shiftType: employee.shiftType === '석간' ? '석간' : (employee.shiftType === '오전' ? '오전' : (existingBySeat?.shiftType || '오전')),
-        lockToken: existingBySeat?.lockToken || '',
-        lockedAt: existingBySeat?.lockedAt || '',
-      };
+      const existingBySeat = employees.find((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr);
 
       if (lookupBySeat) {
-        // 자리번호 기준으로 기존 상담사 정보를 업데이트하거나 새로 추가
-        const idx = employees.findIndex((e) => String(e.seatNo) === seatNoStr);
+        // 자리번호 기준으로 기존 재직 상담사 정보를 업데이트하거나 새로 추가
+        const cleanEmp = {
+          empId: String(
+            employee.empId ||
+              existingBySeat?.empId ||
+              `${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}${seatNoStr}`
+          ).trim(),
+          name: String(employee.name).trim(),
+          department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
+          seatNo: seatNoStr,
+          shiftType: employee.shiftType === '석간' ? '석간' : employee.shiftType === '오전' ? '오전' : existingBySeat?.shiftType || '오전',
+          lockToken: existingBySeat?.lockToken || '',
+          lockedAt: existingBySeat?.lockedAt || '',
+          status: 'ACTIVE',
+        };
+        const idx = employees.findIndex((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr);
         if (idx !== -1) {
           const prevEmpId = employees[idx].empId;
           employees[idx] = cleanEmp;
@@ -706,11 +788,30 @@ export default async function handler(req, res) {
         if (idx === -1) {
           return res.status(404).json({ error: '수정할 상담사를 찾을 수 없습니다.' });
         }
-        if (originalEmpId !== cleanEmp.empId && employees.some((e) => e.empId === cleanEmp.empId)) {
-          return res.status(409).json({ error: '이미 존재하는 상담사 ID입니다.' });
-        }
-        employees[idx] = cleanEmp;
+        const prev = employees[idx];
+        // 상담사 ID와 소속은 고유값이므로 수정 시 기존 값 유지
+        employees[idx] = {
+          ...prev,
+          empId: prev.empId,
+          department: prev.department || '신세계 주차통합센터',
+          name: String(employee.name).trim(),
+          seatNo: seatNoStr,
+          shiftType: employee.shiftType === '석간' ? '석간' : employee.shiftType === '오전' ? '오전' : prev.shiftType || '오전',
+        };
       } else {
+        const cleanEmp = {
+          empId: String(
+            employee.empId ||
+              `${new Date().getFullYear().toString().slice(2)}${String(new Date().getMonth() + 1).padStart(2, '0')}${seatNoStr}`
+          ).trim(),
+          name: String(employee.name).trim(),
+          department: '신세계 주차통합센터',
+          seatNo: seatNoStr,
+          shiftType: employee.shiftType === '석간' ? '석간' : '오전',
+          lockToken: '',
+          lockedAt: '',
+          status: 'ACTIVE',
+        };
         if (employees.some((e) => e.empId === cleanEmp.empId)) {
           return res.status(409).json({ error: '이미 존재하는 상담사 ID입니다.' });
         }
@@ -718,8 +819,32 @@ export default async function handler(req, res) {
       }
 
       await kvSet('ssg_att:employees', employees);
-      const savedEmp = employees.find((e) => String(e.seatNo) === seatNoStr) || cleanEmp;
+      const savedEmp =
+        (originalEmpId ? employees.find((e) => e.empId === originalEmpId) : null) ||
+        employees.find((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr) ||
+        employees[employees.length - 1];
       return res.status(200).json({ ok: true, employees, savedEmployee: savedEmp });
+    }
+
+    if (action === 'resign_employee') {
+      const { empId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '퇴사 처리 비밀번호가 일치하지 않습니다.' });
+      }
+      const employees = await getEmployees();
+      const idx = employees.findIndex((e) => e.empId === empId);
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
+      }
+      employees[idx] = {
+        ...employees[idx],
+        status: 'RESIGNED',
+        resignedAt: nowKst.dateStr,
+        lockToken: '',
+        lockedAt: '',
+      };
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({ ok: true, employees });
     }
 
     if (action === 'delete_employee') {
@@ -727,10 +852,33 @@ export default async function handler(req, res) {
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
         return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
       }
+      const targetEmpId = String(empId || '').trim();
       let employees = await getEmployees();
-      employees = employees.filter((e) => e.empId !== empId);
+      employees = employees.filter((e) => e.empId !== targetEmpId);
       await kvSet('ssg_att:employees', employees);
-      return res.status(200).json({ ok: true, employees });
+
+      // 해당 상담사의 모든 일일 근태 데이터(독립 키) 완전 삭제
+      const empDailyKeys = await kvScanKeys(`ssg_att:emp_daily:*:${targetEmpId}`);
+      const deletedCount = await kvDelMany(empDailyKeys);
+
+      // 레거시 통합 일일 키(ssg_att:daily:*)에 남아있는 해당 상담사 데이터도 함께 제거
+      const legacyDailyKeys = await kvScanKeys('ssg_att:daily:*');
+      for (const lKey of legacyDailyKeys) {
+        const dayObj = await kvGet(lKey);
+        if (dayObj && typeof dayObj === 'object' && targetEmpId in dayObj) {
+          delete dayObj[targetEmpId];
+          await kvSet(lKey, dayObj);
+        }
+      }
+
+      // 해당 상담사가 작성한 소원 수리 내역도 함께 정리
+      const wishes = (await kvGet('ssg_att:wishes')) || [];
+      if (Array.isArray(wishes) && wishes.some((w) => w.empId === targetEmpId)) {
+        const filteredWishes = wishes.filter((w) => w.empId !== targetEmpId);
+        await kvSet('ssg_att:wishes', filteredWishes);
+      }
+
+      return res.status(200).json({ ok: true, employees, deletedAttendanceCount: deletedCount });
     }
 
     // 7. 관리자 수동 근태 기록 수정 및 신규 등록 (비밀번호 1441 확인)

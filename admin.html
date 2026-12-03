@@ -427,6 +427,21 @@
         </div>
       </div>
 
+      <!-- 퇴사자 근태 조회 안내 배너 (퇴사자 [근태 조회] 진입 시 표시) -->
+      <div id="resignedStatsBanner" class="hidden flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3 text-xs text-amber-900">
+        <div class="flex items-center gap-2 font-bold">
+          <span>📋</span>
+          <span id="resignedStatsBannerText">퇴사자 근태 조회 중</span>
+        </div>
+        <button
+          type="button"
+          onclick="selectFilterEmp('ALL')"
+          class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold transition-all"
+        >
+          ← 전체(재직자) 통계로 돌아가기
+        </button>
+      </div>
+
       <!-- 판정 기준 안내 범례 -->
       <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-1">
         <div class="flex flex-wrap items-center gap-3 sm:gap-5">
@@ -498,16 +513,27 @@
     <div id="tabEmployees" class="dashboard-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6">
         <div>
-          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">상담사 목록 및 자리 · 근무분류 관리</h3>
-          <p class="text-xs text-slate-500 mt-0.5">신규 상담사 등록 및 자리 PC 고정 잠금 상태를 관리합니다.</p>
+          <h3 id="empManageHeading" class="text-base sm:text-lg font-extrabold text-slate-900">상담사 목록 및 자리 · 근무분류 관리</h3>
+          <p id="empManageSubheading" class="text-xs text-slate-500 mt-0.5">신규 상담사 등록 및 자리 PC 고정 잠금 상태를 관리합니다.</p>
         </div>
-        <button
-          type="button"
-          onclick="openEmpForm('NEW')"
-          class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
-        >
-          + 상담사 신규 등록
-        </button>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            id="btnToggleResignedList"
+            type="button"
+            onclick="toggleEmpListTab()"
+            class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold shadow-2xs transition-all"
+          >
+            퇴사자
+          </button>
+          <button
+            id="btnOpenNewEmp"
+            type="button"
+            onclick="openEmpForm('NEW')"
+            class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
+          >
+            + 상담사 신규 등록
+          </button>
+        </div>
       </div>
 
       <!-- 모바일 전용 상담사 명단 카드 리스트 -->
@@ -523,8 +549,8 @@
               <th class="border-r border-slate-200 py-3 px-3">소속</th>
               <th class="border-r border-slate-200 py-3 px-3">No.</th>
               <th class="border-r border-slate-200 py-3 px-3">근무분류</th>
-              <th class="border-r border-slate-200 py-3 px-3">PC 설정 상태</th>
-              <th class="py-3 px-3">관리 / 설정 초기화</th>
+              <th id="empColStatusHead" class="border-r border-slate-200 py-3 px-3">PC 설정 상태</th>
+              <th id="empColActionHead" class="py-3 px-3">관리 / 설정 초기화</th>
             </tr>
           </thead>
           <tbody id="empManageTableBody" class="divide-y divide-slate-200/80"></tbody>
@@ -546,7 +572,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">소속</label>
-            <input id="formEmpDept" type="text" value="신세계 주차통합센터" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <input id="formEmpDept" type="text" value="신세계 주차통합센터" readonly class="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-sm bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">No.</label>
@@ -560,12 +586,20 @@
             </select>
           </div>
         </div>
-        <div class="mt-5 flex justify-end gap-2.5">
+        <div class="mt-5 flex flex-wrap justify-end gap-2.5">
           <button type="button" onclick="closeEmpForm()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all">
             취소
           </button>
           <button type="submit" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all">
             저장하기
+          </button>
+          <button
+            id="btnResignEmp"
+            type="button"
+            onclick="resignEditingEmployee()"
+            class="hidden px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition-all"
+          >
+            퇴사처리
           </button>
         </div>
       </form>
@@ -703,8 +737,13 @@
       if (isWishes) fetchWishes();
     }
 
+    function isResignedEmp(emp) {
+      return Boolean(emp && emp.status === 'RESIGNED');
+    }
+
     function renderEmpFilterButtons() {
       const container = document.getElementById('empFilterButtons');
+      const activeEmps = employees.filter((e) => !isResignedEmp(e));
       const allActive = selectedFilterEmpId === 'ALL';
       let html = `
         <span class="hidden sm:inline-block px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1 shrink-0">상담사 선택</span>
@@ -712,7 +751,7 @@
           allActive ? 'chip-active' : 'chip-inactive'
         }">전체</button>
       `;
-      for (const emp of employees) {
+      for (const emp of activeEmps) {
         const active = selectedFilterEmpId === emp.empId;
         html += `
           <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-3.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all shrink-0 ${
@@ -721,6 +760,20 @@
         `;
       }
       container.innerHTML = html;
+
+      // 퇴사자 근태 조회 모드 안내 배너 업데이트
+      const banner = document.getElementById('resignedStatsBanner');
+      const bannerText = document.getElementById('resignedStatsBannerText');
+      const selectedEmp = employees.find((e) => e.empId === selectedFilterEmpId);
+      if (banner && bannerText) {
+        if (selectedEmp && isResignedEmp(selectedEmp)) {
+          const resignedDateInfo = selectedEmp.resignedAt ? ` · 퇴사일: ${selectedEmp.resignedAt}` : '';
+          bannerText.textContent = `퇴사자 근태 조회 중: ${selectedEmp.name} (ID: ${selectedEmp.empId}${resignedDateInfo}) — 상단 기간을 변경해 과거 근태를 조회하거나 엑셀로 다운로드할 수 있습니다.`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
     }
 
     function selectFilterEmp(empId) {
@@ -794,12 +847,16 @@
       document.getElementById('statPeriodText').textContent = `기간 : ${sDate}부터 ${eDate}까지`;
 
       const filterEmp = employees.find((e) => e.empId === selectedFilterEmpId);
-      const workerName = filterEmp ? filterEmp.name : '전체';
+      const workerName = filterEmp
+        ? isResignedEmp(filterEmp)
+          ? `${filterEmp.name} (퇴사자)`
+          : filterEmp.name
+        : '전체';
       document.getElementById('statWorkerText').textContent = `작업자 : ${workerName}`;
 
       const targetEmps =
         selectedFilterEmpId === 'ALL'
-          ? employees
+          ? employees.filter((e) => !isResignedEmp(e))
           : employees.filter((e) => e.empId === selectedFilterEmpId);
 
       // 참고 PDF와 동일하게 과거일 -> 최신일(오름차순) 정렬 (예: 2026-10-01 -> 2026-10-02 -> ...)
@@ -1248,12 +1305,96 @@
       URL.revokeObjectURL(url);
     }
 
+    let empListTab = 'ACTIVE'; // 'ACTIVE' | 'RESIGNED'
+
+    function toggleEmpListTab() {
+      empListTab = empListTab === 'ACTIVE' ? 'RESIGNED' : 'ACTIVE';
+      closeEmpForm();
+      renderEmpManageTable();
+    }
+
+    function viewResignedStats(empId) {
+      selectedFilterEmpId = empId;
+      switchTab('stats');
+    }
+
     function renderEmpManageTable() {
+      const activeEmps = employees.filter((e) => !isResignedEmp(e));
+      const resignedEmps = employees.filter((e) => isResignedEmp(e));
+      const isResignedView = empListTab === 'RESIGNED';
+
+      const headingEl = document.getElementById('empManageHeading');
+      const subheadingEl = document.getElementById('empManageSubheading');
+      const toggleBtn = document.getElementById('btnToggleResignedList');
+      const newEmpBtn = document.getElementById('btnOpenNewEmp');
+      const colStatusHead = document.getElementById('empColStatusHead');
+      const colActionHead = document.getElementById('empColActionHead');
+
+      if (headingEl && subheadingEl) {
+        if (isResignedView) {
+          headingEl.textContent = `퇴사자 명단 (${resignedEmps.length}명)`;
+          subheadingEl.textContent = '퇴사 처리된 상담사의 과거 근태를 조회하거나 모든 관련 데이터를 완전 삭제할 수 있습니다.';
+        } else {
+          headingEl.textContent = '상담사 목록 및 자리 · 근무분류 관리';
+          subheadingEl.textContent = '신규 상담사 등록 및 자리 PC 고정 잠금 상태를 관리합니다.';
+        }
+      }
+
+      if (toggleBtn) {
+        if (isResignedView) {
+          toggleBtn.textContent = '← 재직자 명단';
+          toggleBtn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white border border-amber-500 text-xs sm:text-sm font-bold shadow-sm transition-all';
+        } else {
+          toggleBtn.textContent = resignedEmps.length > 0 ? `퇴사자 (${resignedEmps.length})` : '퇴사자';
+          toggleBtn.className = 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold shadow-2xs transition-all';
+        }
+      }
+
+      if (newEmpBtn) {
+        newEmpBtn.classList.toggle('hidden', isResignedView);
+      }
+      if (colStatusHead) {
+        colStatusHead.textContent = isResignedView ? '퇴사일' : 'PC 설정 상태';
+      }
+      if (colActionHead) {
+        colActionHead.textContent = isResignedView ? '근태 조회 / 완전 삭제' : '관리 / 설정 초기화';
+      }
+
+      const targetList = isResignedView ? resignedEmps : activeEmps;
       const tbody = document.getElementById('empManageTableBody');
-      tbody.innerHTML = employees
-        .map(
-          (emp) => {
+
+      if (targetList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-sm text-slate-400">${
+          isResignedView ? '퇴사 처리된 상담사가 없습니다.' : '등록된 재직 상담사가 없습니다.'
+        }</td></tr>`;
+      } else {
+        tbody.innerHTML = targetList
+          .map((emp) => {
             const isLocked = Boolean(emp.lockToken);
+            const statusCell = isResignedView
+              ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 font-mono">${emp.resignedAt || '퇴사'}</span>`
+              : isLocked
+              ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 PC 고정됨</span>'
+              : '<span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정 (입력 대기)</span>';
+
+            const actionCell = isResignedView
+              ? `
+                <button type="button" onclick="viewResignedStats('${emp.empId}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">근태 조회</button>
+                <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
+              `
+              : `
+                <button
+                  type="button"
+                  onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')"
+                  class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-xs font-bold transition-all"
+                  title="해당 상담사 자리의 PC 고정 설정을 초기화하여 다시 처음부터 입력할 수 있게 합니다"
+                >
+                  설정 초기화
+                </button>
+                <button type="button" onclick="openEmpForm('${emp.empId}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">수정</button>
+                <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', false)" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
+              `;
+
             return `
         <tr class="hover:bg-slate-50/80 transition-colors">
           <td class="border-r border-slate-200 py-3 px-3 font-mono font-semibold text-slate-700">${emp.empId}</td>
@@ -1269,65 +1410,67 @@
                 : 'bg-indigo-100/80 text-indigo-800 border border-indigo-200'
             }">${emp.shiftType}</span>
           </td>
-          <td class="border-r border-slate-200 py-3 px-3">
-            ${
-              isLocked
-                ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 PC 고정됨</span>'
-                : '<span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정 (입력 대기)</span>'
-            }
-          </td>
-          <td class="py-3 px-3 space-x-1.5">
-            <button
-              type="button"
-              onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')"
-              class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-xs font-bold transition-all"
-              title="해당 상담사 자리의 PC 고정 설정을 초기화하여 다시 처음부터 입력할 수 있게 합니다"
-            >
-              설정 초기화
-            </button>
-            <button type="button" onclick="openEmpForm('${emp.empId}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">수정</button>
-            <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
-          </td>
+          <td class="border-r border-slate-200 py-3 px-3">${statusCell}</td>
+          <td class="py-3 px-3 space-x-1.5">${actionCell}</td>
         </tr>
       `;
-          }
-        )
-        .join('');
+          })
+          .join('');
+      }
 
       // 모바일 전용 상담사 명단 카드 렌더링
       const mobileEmpEl = document.getElementById('mobileEmpManageCards');
       if (mobileEmpEl) {
-        mobileEmpEl.innerHTML = employees
-          .map((emp) => {
-            const isLocked = Boolean(emp.lockToken);
-            return `
-              <div class="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span class="font-extrabold text-base text-slate-900">${emp.name}</span>
-                    <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">No. ${emp.seatNo}</span>
-                    <span class="px-2 py-0.5 rounded-md text-xs font-bold ${
-                      emp.shiftType === '오전'
-                        ? 'bg-sky-100/80 text-sky-800'
-                        : 'bg-indigo-100/80 text-indigo-800'
-                    }">${emp.shiftType}</span>
+        if (targetList.length === 0) {
+          mobileEmpEl.innerHTML = `<div class="py-10 text-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-2xl">${
+            isResignedView ? '퇴사 처리된 상담사가 없습니다.' : '등록된 재직 상담사가 없습니다.'
+          }</div>`;
+        } else {
+          mobileEmpEl.innerHTML = targetList
+            .map((emp) => {
+              const isLocked = Boolean(emp.lockToken);
+              const badgeHtml = isResignedView
+                ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 font-mono">퇴사 ${emp.resignedAt || ''}</span>`
+                : isLocked
+                ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 고정됨</span>'
+                : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>';
+
+              const buttonsHtml = isResignedView
+                ? `
+                  <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="viewResignedStats('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">근태 조회</button>
+                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
                   </div>
-                  ${
-                    isLocked
-                      ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 고정됨</span>'
-                      : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>'
-                  }
+                `
+                : `
+                  <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
+                    <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
+                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', false)" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
+                  </div>
+                `;
+
+              return `
+                <div class="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="font-extrabold text-base text-slate-900">${emp.name}</span>
+                      <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">No. ${emp.seatNo}</span>
+                      <span class="px-2 py-0.5 rounded-md text-xs font-bold ${
+                        emp.shiftType === '오전'
+                          ? 'bg-sky-100/80 text-sky-800'
+                          : 'bg-indigo-100/80 text-indigo-800'
+                      }">${emp.shiftType}</span>
+                    </div>
+                    ${badgeHtml}
+                  </div>
+                  <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · ${emp.department}</div>
+                  ${buttonsHtml}
                 </div>
-                <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · ${emp.department}</div>
-                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-                  <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
-                  <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
-                  <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}')" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
-                </div>
-              </div>
-            `;
-          })
-          .join('');
+              `;
+            })
+            .join('');
+        }
       }
     }
 
@@ -1429,30 +1572,80 @@
 
     function openEmpForm(mode) {
       const form = document.getElementById('empEditForm');
+      const idInput = document.getElementById('formEmpId');
+      const resignBtn = document.getElementById('btnResignEmp');
       form.classList.remove('hidden');
       if (mode === 'NEW') {
         document.getElementById('empFormTitle').textContent = '신규 상담사 등록';
         document.getElementById('empOriginalId').value = '';
-        document.getElementById('formEmpId').value = '';
+        idInput.value = '';
+        idInput.readOnly = false;
+        idInput.className = 'w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500';
         document.getElementById('formEmpName').value = '';
         document.getElementById('formEmpDept').value = '신세계 주차통합센터';
         document.getElementById('formEmpSeat').value = '';
         document.getElementById('formEmpShift').value = '오전';
+        if (resignBtn) resignBtn.classList.add('hidden');
       } else {
         const emp = employees.find((e) => e.empId === mode);
         if (!emp) return;
         document.getElementById('empFormTitle').textContent = `상담사 정보 수정 (${emp.name})`;
         document.getElementById('empOriginalId').value = emp.empId;
-        document.getElementById('formEmpId').value = emp.empId;
+        idInput.value = emp.empId;
+        idInput.readOnly = true;
+        idInput.className = 'w-full border border-slate-200 rounded-xl px-3.5 py-2 text-sm bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none';
         document.getElementById('formEmpName').value = emp.name;
-        document.getElementById('formEmpDept').value = emp.department;
+        document.getElementById('formEmpDept').value = emp.department || '신세계 주차통합센터';
         document.getElementById('formEmpSeat').value = emp.seatNo;
         document.getElementById('formEmpShift').value = emp.shiftType;
+        if (resignBtn) {
+          resignBtn.classList.toggle('hidden', isResignedEmp(emp));
+        }
       }
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     function closeEmpForm() {
       document.getElementById('empEditForm').classList.add('hidden');
+    }
+
+    function resignEditingEmployee() {
+      const empId = document.getElementById('empOriginalId').value;
+      const emp = employees.find((e) => e.empId === empId);
+      if (!emp) return;
+      openPinConfirmModal(
+        '상담사 퇴사 처리 확인',
+        `<strong>${emp.name} (${emp.empId})</strong> 상담사를 퇴사 처리합니다.<br/>• 재직자 명단 및 어플 자리 목록에서 숨겨지며 PC 잠금이 해제됩니다.<br/>• 과거 근태 기록은 보존되며 <strong>[퇴사자]</strong> 메뉴에서 조회할 수 있습니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        async (confirmPin) => {
+          try {
+            const resp = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'resign_employee',
+                empId: emp.empId,
+                confirmPin,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+              showToast(data.error || '퇴사 처리 실패', true);
+              return;
+            }
+            employees = data.employees || [];
+            closeEmpForm();
+            if (selectedFilterEmpId === emp.empId) {
+              selectedFilterEmpId = 'ALL';
+            }
+            renderEmpManageTable();
+            renderEmpFilterButtons();
+            renderStatsTable();
+            showToast(`${emp.name} 상담사가 퇴사 처리되었습니다.`);
+          } catch {
+            showToast('퇴사 처리 중 서버 오류가 발생했습니다.', true);
+          }
+        }
+      );
     }
 
     async function saveEmployee(e) {
@@ -1491,10 +1684,10 @@
       }
     }
 
-    function deleteEmployee(empId, name) {
+    function deleteEmployee(empId, name, isResigned = false) {
       openPinConfirmModal(
-        '상담사 삭제 확인',
-        `<strong>${name} (${empId})</strong> 상담사를 명단에서 삭제합니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        isResigned ? '퇴사자 및 전체 데이터 완전 삭제' : '상담사 및 전체 데이터 완전 삭제',
+        `<strong>${name} (${empId})</strong> 상담사와 관련된 <strong>모든 근태 기록·소원 수리 데이터를 DB에서 영구 완전 삭제</strong>합니다.<br/><span class="text-rose-600 font-bold">삭제 후에는 복구할 수 없습니다.</span><br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
         async (confirmPin) => {
           try {
             const resp = await fetch('/api/attendance', {
@@ -1512,10 +1705,14 @@
               return;
             }
             employees = data.employees || [];
+            if (selectedFilterEmpId === empId) {
+              selectedFilterEmpId = 'ALL';
+            }
+            closeEmpForm();
             renderEmpManageTable();
             renderEmpFilterButtons();
-            renderStatsTable();
-            showToast('삭제되었습니다.');
+            await fetchStats();
+            showToast(`${name} 상담사와 모든 관련 데이터가 완전 삭제되었습니다.`);
           } catch {
             showToast('삭제 중 오류가 발생했습니다.', true);
           }
@@ -2118,8 +2315,9 @@
       if (hintEl) hintEl.classList.add('hidden');
 
       if (editRecMode === 'NEW') {
-        if (!employees || employees.length === 0) {
-          showToast('등록된 상담사가 없습니다.', true);
+        const activeEmps = (employees || []).filter((e) => !isResignedEmp(e));
+        if (activeEmps.length === 0) {
+          showToast('등록된 재직 상담사가 없습니다.', true);
           return;
         }
         titleEl.textContent = '➕ 근태 기록 직접 등록';
@@ -2127,10 +2325,13 @@
         selectBox.classList.remove('hidden');
 
         const sel = document.getElementById('editRecEmpSelect');
-        sel.innerHTML = employees
+        sel.innerHTML = activeEmps
           .map((e) => `<option value="${e.empId}">${e.name} (No. ${e.seatNo} / ${e.empId})</option>`)
           .join('');
-        sel.value = selectedFilterEmpId !== 'ALL' ? selectedFilterEmpId : employees[0].empId;
+        sel.value =
+          selectedFilterEmpId !== 'ALL' && activeEmps.some((e) => e.empId === selectedFilterEmpId)
+            ? selectedFilterEmpId
+            : activeEmps[0].empId;
 
         const defaultDate = document.getElementById('startDateInput').value || todayDate;
         document.getElementById('editRecDateInput').value = defaultDate;

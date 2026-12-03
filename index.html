@@ -1112,7 +1112,7 @@
           showToast(data.error || '설정 저장 실패', true);
           return;
         }
-        employees = data.employees || [];
+        employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
         seatParam = newSeat;
         localLockToken = data.lockToken || '';
         localStorage.setItem('ssg_locked_seat_v3', newSeat);
@@ -1137,7 +1137,7 @@
         });
         const data = await resp.json();
         if (data.ok) {
-          employees = data.employees || [];
+          employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
           todayDate = data.serverDate || '2026-11-28';
           if (data.serverTimestampMs) {
             serverTimeOffsetMs = data.serverTimestampMs - Date.now();
@@ -1174,7 +1174,7 @@
         });
         const data = await resp.json();
         if (data.ok) {
-          employees = data.employees || [];
+          employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
           dailyMap = data.daily || {};
           renderEmpHeaderInfo();
           renderPunchButtons();
