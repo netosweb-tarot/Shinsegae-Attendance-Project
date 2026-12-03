@@ -577,7 +577,7 @@
       if (cur) {
         const shiftHours = cur.shiftType === '오전' ? '10:00 ~ 19:00' : '13:00 ~ 22:00';
         infoEl.innerHTML = `
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리<strong class="ml-1.5 text-slate-900 font-bold">${cur.seatNo}</strong></span>
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">자리 No.<strong class="ml-1.5 text-slate-900 font-bold">${cur.seatNo}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">ID<strong class="ml-1.5 text-slate-900 font-bold">${cur.empId}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">상담사<strong class="ml-1.5 text-sky-700 font-bold">${cur.name}</strong></span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-600 font-semibold shadow-2xs whitespace-nowrap">근무시간<strong class="ml-1.5 text-slate-900 font-bold">${cur.shiftType}</strong> <span class="text-sky-600 font-mono text-xs">(${shiftHours})</span></span>
