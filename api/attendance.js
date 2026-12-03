@@ -694,7 +694,7 @@ export default async function handler(req, res) {
         if (idx !== -1) {
           const prevEmpId = employees[idx].empId;
           employees[idx] = cleanEmp;
-          // 사번(empId)이 그대로이고 이름만 바뀐 경우 기존 기록 유지
+          // ID(empId)가 그대로이고 이름만 바뀐 경우 기존 기록 유지
           if (!employee.empId) {
             employees[idx].empId = prevEmpId;
           }

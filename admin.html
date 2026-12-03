@@ -1318,7 +1318,7 @@
                       : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>'
                   }
                 </div>
-                <div class="text-xs text-slate-500 font-mono">사번: ${emp.empId} · ${emp.department}</div>
+                <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · ${emp.department}</div>
                 <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
                   <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
                   <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
