@@ -629,8 +629,8 @@
     <div id="tabWishes" class="dashboard-card rounded-2xl sm:rounded-3xl p-4 sm:p-8 hidden space-y-4 sm:space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 class="text-base sm:text-lg font-extrabold text-slate-900">✉️ 소원 수리함 (실명 건의 및 요청)</h3>
-          <p class="text-xs text-slate-500 mt-0.5">상담사들이 본인 PC 어플에서 보낸 건의·요청 사항을 확인하고 답변을 남길 수 있습니다.</p>
+          <h3 id="wishHeading" class="text-base sm:text-lg font-extrabold text-slate-900">✉️ 소원 수리함 (실명 건의 및 요청)</h3>
+          <p id="wishSubheading" class="text-xs text-slate-500 mt-0.5">상담사들이 본인 PC 어플에서 보낸 건의·요청 사항을 확인하고 답변을 남길 수 있습니다.</p>
         </div>
         <button
           type="button"
@@ -643,6 +643,21 @@
 
       <!-- 작성자 필터 칩 -->
       <div id="wishFilterButtons" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3 sm:p-4"></div>
+
+      <!-- 퇴사자 소원 수리 조회 안내 배너 (퇴사자 명단 [소원 수리] 진입 시 표시) -->
+      <div id="resignedWishesBanner" class="hidden flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3 text-xs text-amber-900">
+        <div class="flex items-center gap-2 font-bold">
+          <span>✉️</span>
+          <span id="resignedWishesBannerText">퇴사자 소원 수리 조회 중</span>
+        </div>
+        <button
+          type="button"
+          onclick="selectWishFilter('ALL')"
+          class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold transition-all"
+        >
+          ← 전체(재직자) 소원 수리로 돌아가기
+        </button>
+      </div>
 
       <!-- 소원 수리 카드 목록 -->
       <div id="adminWishList" class="space-y-4">
@@ -1347,6 +1362,11 @@
       switchTab('stats');
     }
 
+    function viewResignedWishes(empId) {
+      selectedWishEmpId = empId;
+      switchTab('wishes');
+    }
+
     function renderEmpManageTable() {
       const activeEmps = employees.filter((e) => !isResignedEmp(e));
       const resignedEmps = employees.filter((e) => isResignedEmp(e));
@@ -1386,7 +1406,7 @@
         colStatusHead.textContent = isResignedView ? '퇴사일' : 'PC 설정 상태';
       }
       if (colActionHead) {
-        colActionHead.textContent = isResignedView ? '근태 조회 / 완전 삭제' : '관리 / 설정 초기화';
+        colActionHead.textContent = isResignedView ? '근태 · 소원수리 / 삭제' : '관리 / 설정 초기화';
       }
 
       const targetList = isResignedView ? resignedEmps : activeEmps;
@@ -1408,8 +1428,9 @@
 
             const actionCell = isResignedView
               ? `
-                <button type="button" onclick="viewResignedStats('${emp.empId}')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">근태 조회</button>
-                <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
+                <button type="button" onclick="viewResignedStats('${emp.empId}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">근태 조회</button>
+                <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-all">소원 수리</button>
+                <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
               `
               : `
                 <button
@@ -1466,8 +1487,9 @@
 
               const buttonsHtml = isResignedView
                 ? `
-                  <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                  <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
                     <button type="button" onclick="viewResignedStats('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">근태 조회</button>
+                    <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">소원 수리</button>
                     <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
                   </div>
                 `
@@ -1666,9 +1688,15 @@
             if (selectedFilterEmpId === emp.empId) {
               selectedFilterEmpId = 'ALL';
             }
+            if (selectedWishEmpId === emp.empId) {
+              selectedWishEmpId = 'ALL';
+            }
             renderEmpManageTable();
             renderEmpFilterButtons();
             renderStatsTable();
+            updateWishBadge();
+            renderWishFilterButtons();
+            renderAdminWishList();
             showToast(`${emp.name} 상담사가 퇴사 처리되었습니다.`);
           } catch {
             showToast('퇴사 처리 중 서버 오류가 발생했습니다.', true);
@@ -1737,10 +1765,13 @@
             if (selectedFilterEmpId === empId) {
               selectedFilterEmpId = 'ALL';
             }
+            if (selectedWishEmpId === empId) {
+              selectedWishEmpId = 'ALL';
+            }
             closeEmpForm();
             renderEmpManageTable();
             renderEmpFilterButtons();
-            await fetchStats();
+            await Promise.all([fetchStats(), fetchWishes()]);
             showToast(`${name} 상담사와 모든 관련 데이터가 완전 삭제되었습니다.`);
           } catch {
             showToast('삭제 중 오류가 발생했습니다.', true);
@@ -1777,10 +1808,16 @@
       }
     }
 
+    function isWishFromResigned(wish) {
+      if (!wish) return false;
+      const emp = employees.find((e) => e.empId === wish.empId);
+      return Boolean(emp && isResignedEmp(emp));
+    }
+
     function updateWishBadge() {
       const badge = document.getElementById('wishUnreadBadge');
       if (!badge) return;
-      const unreadCount = allWishes.filter((w) => w.status !== 'CHECKED').length;
+      const unreadCount = allWishes.filter((w) => w.status !== 'CHECKED' && !isWishFromResigned(w)).length;
       if (unreadCount > 0) {
         badge.textContent = unreadCount;
         badge.classList.remove('hidden');
@@ -1792,16 +1829,19 @@
     function renderWishFilterButtons() {
       const container = document.getElementById('wishFilterButtons');
       if (!container) return;
+
+      const activeEmps = employees.filter((e) => !isResignedEmp(e));
+      const activeWishes = allWishes.filter((w) => !isWishFromResigned(w));
       const allActive = selectedWishEmpId === 'ALL';
+
       let html = `
         <span class="hidden sm:inline-block px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1 shrink-0">작성자 필터</span>
         <button type="button" onclick="selectWishFilter('ALL')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all shrink-0 ${
           allActive ? 'chip-active' : 'chip-inactive'
-        }">전체 (${allWishes.length})</button>
+        }">전체 (${activeWishes.length})</button>
       `;
-      for (const emp of employees) {
-        const cnt = allWishes.filter((w) => w.empId === emp.empId).length;
-        if (isResignedEmp(emp) && cnt === 0) continue;
+      for (const emp of activeEmps) {
+        const cnt = activeWishes.filter((w) => w.empId === emp.empId).length;
         const active = selectedWishEmpId === emp.empId;
         html += `
           <button type="button" onclick="selectWishFilter('${emp.empId}')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all shrink-0 ${
@@ -1810,6 +1850,20 @@
         `;
       }
       container.innerHTML = html;
+
+      // 퇴사자 소원 수리 조회 안내 배너 업데이트
+      const banner = document.getElementById('resignedWishesBanner');
+      const bannerText = document.getElementById('resignedWishesBannerText');
+      const selectedEmp = employees.find((e) => e.empId === selectedWishEmpId);
+      if (banner && bannerText) {
+        if (selectedEmp && isResignedEmp(selectedEmp)) {
+          const resignedDateInfo = selectedEmp.resignedAt ? ` · 퇴사일: ${selectedEmp.resignedAt}` : '';
+          bannerText.textContent = `퇴사자 소원 수리 조회 중: ${selectedEmp.name} (ID: ${selectedEmp.empId}${resignedDateInfo})`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
     }
 
     function selectWishFilter(empId) {
@@ -1821,13 +1875,17 @@
     function renderAdminWishList() {
       const container = document.getElementById('adminWishList');
       if (!container) return;
+      const selectedEmp = employees.find((e) => e.empId === selectedWishEmpId);
+      const isViewingResigned = Boolean(selectedEmp && isResignedEmp(selectedEmp));
       const list =
         selectedWishEmpId === 'ALL'
-          ? allWishes
+          ? allWishes.filter((w) => !isWishFromResigned(w))
           : allWishes.filter((w) => w.empId === selectedWishEmpId);
 
       if (list.length === 0) {
-        container.innerHTML = `<div class="border border-dashed border-slate-300 rounded-2xl py-12 text-center text-sm text-slate-400">접수된 소원 수리 내역이 없습니다.</div>`;
+        container.innerHTML = `<div class="border border-dashed border-slate-300 rounded-2xl py-12 text-center text-sm text-slate-400">${
+          isViewingResigned ? `${selectedEmp.name} 퇴사자의 소원 수리 내역이 없습니다.` : '접수된 소원 수리 내역이 없습니다.'
+        }</div>`;
         return;
       }
 
@@ -1837,12 +1895,16 @@
           const statusBadge = isChecked
             ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">✓ 확인 완료</span>`
             : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">● 미확인 (신규)</span>`;
+          const resignedTag = isViewingResigned
+            ? `<span class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold">퇴사자</span>`
+            : '';
 
           return `
-            <div class="border ${isChecked ? 'border-slate-200 bg-white' : 'border-rose-200 bg-rose-50/20'} rounded-2xl p-5 shadow-2xs space-y-3">
+            <div class="border ${isChecked ? 'border-slate-200 bg-white' : 'border-rose-200 bg-rose-50/20'} rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   ${statusBadge}
+                  ${resignedTag}
                   <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">No. ${escapeHtml(w.seatNo)}</span>
                   <span class="font-extrabold text-sm text-slate-900">${escapeHtml(w.empName)}</span>
                   <span class="font-mono text-slate-500">(${escapeHtml(w.empId)})</span>
