@@ -1305,7 +1305,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <span class="font-extrabold text-base text-slate-900">${emp.name}</span>
-                    <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">자리 No. ${emp.seatNo}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">No. ${emp.seatNo}</span>
                     <span class="px-2 py-0.5 rounded-md text-xs font-bold ${
                       emp.shiftType === '오전'
                         ? 'bg-sky-100/80 text-sky-800'
@@ -1616,7 +1616,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   ${statusBadge}
-                  <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">자리 No. ${escapeHtml(w.seatNo)}</span>
+                  <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">No. ${escapeHtml(w.seatNo)}</span>
                   <span class="font-extrabold text-sm text-slate-900">${escapeHtml(w.empName)}</span>
                   <span class="font-mono text-slate-500">(${escapeHtml(w.empId)})</span>
                   <span class="text-slate-300">|</span>
@@ -2128,7 +2128,7 @@
 
         const sel = document.getElementById('editRecEmpSelect');
         sel.innerHTML = employees
-          .map((e) => `<option value="${e.empId}">${e.name} (자리 No. ${e.seatNo} / ${e.empId})</option>`)
+          .map((e) => `<option value="${e.empId}">${e.name} (No. ${e.seatNo} / ${e.empId})</option>`)
           .join('');
         sel.value = selectedFilterEmpId !== 'ALL' ? selectedFilterEmpId : employees[0].empId;
 
@@ -2147,7 +2147,7 @@
         editRecDate = date;
         const emp = employees.find((e) => e.empId === empId);
         document.getElementById('editRecLockedEmpName').textContent = emp ? emp.name : empId;
-        document.getElementById('editRecLockedEmpId').textContent = emp ? `(자리 No. ${emp.seatNo} · ${emp.empId})` : empId;
+        document.getElementById('editRecLockedEmpId').textContent = emp ? `(No. ${emp.seatNo} · ${emp.empId})` : empId;
         document.getElementById('editRecLockedDate').textContent = date;
 
         const existingRec = statsRecordsByDate[date]?.[empId] || null;
