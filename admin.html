@@ -1067,13 +1067,13 @@
                 ? g.meals
                     .map(
                       (m) => `
-                  <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                  <div class="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border ${
                     m.status === 'orange'
                       ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
                       : 'bg-white border-slate-200 text-slate-700'
                   }">
-                    <span class="font-mono text-xs">${m.start} ~ ${m.end || '진행중'}</span>
-                    <span class="font-mono text-xs font-bold shrink-0">${m.dur}${m.status === 'orange' ? ' 초과' : ''}</span>
+                    <span class="font-mono text-[11px] tracking-tight whitespace-nowrap">${m.start} ~ ${m.end || '진행중'}</span>
+                    <span class="font-mono text-[11px] font-bold shrink-0 whitespace-nowrap">${m.dur}${m.status === 'orange' ? ' 초과' : ''}</span>
                   </div>`
                     )
                     .join('')
@@ -1084,14 +1084,14 @@
                 ? g.rests
                     .map(
                       (r) => `
-                  <div class="grid grid-cols-[1fr_auto_76px] items-center gap-2 px-3 py-2 rounded-xl border ${
+                  <div class="grid grid-cols-[1fr_auto_60px] items-center gap-1.5 px-2.5 py-2 rounded-xl border ${
                     r.status === 'orange'
                       ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
                       : 'bg-white border-slate-200 text-slate-700'
                   }">
-                    <span class="font-mono text-xs whitespace-nowrap">${r.start} ~ ${r.end || '진행중'}</span>
-                    <span class="font-mono text-xs font-bold text-right whitespace-nowrap">${r.dur}${r.status === 'orange' ? ' 초과' : ''}</span>
-                    <span class="text-[11px] font-normal text-right whitespace-nowrap border-l pl-2 ${
+                    <span class="font-mono text-[11px] tracking-tight whitespace-nowrap min-w-0">${r.start} ~ ${r.end || '진행중'}</span>
+                    <span class="font-mono text-[11px] font-bold text-right whitespace-nowrap">${r.dur}${r.status === 'orange' ? ' 초과' : ''}</span>
+                    <span class="text-[10.5px] font-normal text-right whitespace-nowrap border-l pl-1.5 ${
                       r.status === 'orange' ? 'border-orange-300 text-[#c2410c]/80' : 'border-slate-200 text-slate-400'
                     }">${r.gap || '-'}</span>
                   </div>`
