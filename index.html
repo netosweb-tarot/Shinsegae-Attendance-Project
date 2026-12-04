@@ -448,6 +448,46 @@
     </div>
   </div>
 
+  <!-- 초과 사유 입력 모달 -->
+  <div id="reasonModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+      <div class="header-bright px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">📝 초과 사유 입력</h3>
+          <p id="reasonTargetLabel" class="text-xs font-bold text-rose-600 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeReasonModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <form onsubmit="submitOvertimeReason(event)" class="p-6 space-y-4">
+        <div>
+          <label for="reasonTextarea" class="block text-xs font-bold text-slate-700 mb-1.5">초과 사유 (최대 300자)</label>
+          <textarea
+            id="reasonTextarea"
+            rows="3"
+            maxlength="300"
+            placeholder="초과된 사유를 간단히 입력해 주세요. (예: 민원 응대 지연, 교통 체증 등)"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 resize-none"
+          ></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            onclick="closeReasonModal()"
+            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all"
+          >
+            취소
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all"
+          >
+            사유 저장
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     let employees = [];
     let todayDate = '2026-11-28';
@@ -810,6 +850,14 @@
           summaryEl.classList.add('hidden');
           summaryEl.classList.remove('flex');
         } else {
+          const evalClockIn = (clockInTime, shiftType) => {
+            if (!clockInTime) return '';
+            const sec = timeToSec(clockInTime);
+            if (sec === null) return '';
+            const limitSec = shiftType === '석간' ? 13 * 3600 : 10 * 3600;
+            return sec > limitSec ? 'red' : '';
+          };
+
           const makeBadge = (status, okLabel, errLabel) => {
             if (status === 'blue') {
               return `<span class="inline-flex items-center justify-center w-12 py-0.5 rounded-md text-[11px] font-bold bg-[#cfe2f3] text-[#073763] border border-sky-300 shrink-0 shadow-2xs">${okLabel}</span>`;
@@ -820,15 +868,33 @@
             return '';
           };
 
+          const makeReasonBtn = (targetType, targetIndex, existingReason) => {
+            const hasReason = Boolean(existingReason && String(existingReason).trim());
+            const tip = hasReason ? escapeHtml(existingReason) : '초과 사유 입력하기';
+            return `<button type="button" onclick="openReasonModal('${targetType}', ${targetIndex})" title="${tip}" class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 shadow-2xs transition-all ${
+              hasReason
+                ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-300'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+            }">${hasReason ? '사유 ✓' : '사유'}</button>`;
+          };
+
+          const clockInStatus = evalClockIn(rec.clockInTime, cur.shiftType);
+          const clockInOverHtml =
+            clockInStatus === 'red'
+              ? `<span class="ml-1.5 inline-flex items-center gap-1">${makeBadge('red', '정상', '초과')}${makeReasonBtn('CLOCK_IN', 0, rec.clockInReason)}</span>`
+              : '';
+
           const mealText = rec.meals?.length
             ? rec.meals
-                .map((m) => {
-                  const badge = m.endTime ? makeBadge(evalMeal(m), '정상', '초과') : '';
+                .map((m, idx) => {
+                  const status = m.endTime ? evalMeal(m) : '';
+                  const badge = m.endTime ? makeBadge(status, '정상', '초과') : '';
+                  const reasonBtn = status === 'red' ? makeReasonBtn('MEAL', idx, m.reason) : '';
                   const durText = m.endTime ? `(${getExactDurationMMSS(m)})` : '';
-                  return `<div class="grid grid-cols-[126px_46px_54px] items-center gap-1 whitespace-nowrap">
+                  return `<div class="grid grid-cols-[126px_46px_auto] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="font-mono text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-end pl-1">${badge}</div>
+                    <div class="flex items-center justify-start gap-1 pl-1">${badge}${reasonBtn}</div>
                   </div>`;
                 })
                 .join('')
@@ -836,13 +902,15 @@
 
           const restText = rec.rests?.length
             ? rec.rests
-                .map((r) => {
-                  const badge = r.endTime ? makeBadge(evalRest(r), '정상', '초과') : '';
+                .map((r, idx) => {
+                  const status = r.endTime ? evalRest(r) : '';
+                  const badge = r.endTime ? makeBadge(status, '정상', '초과') : '';
+                  const reasonBtn = status === 'red' ? makeReasonBtn('REST', idx, r.reason) : '';
                   const durText = r.endTime ? `(${getExactDurationMMSS(r)})` : '';
-                  return `<div class="grid grid-cols-[126px_46px_54px] items-center gap-1 whitespace-nowrap">
+                  return `<div class="grid grid-cols-[126px_46px_auto] items-center gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="font-mono text-right text-slate-600">${durText}</strong>
-                    <div class="flex justify-end pl-1">${badge}</div>
+                    <div class="flex items-center justify-start gap-1 pl-1">${badge}${reasonBtn}</div>
                   </div>`;
                 })
                 .join('')
@@ -851,7 +919,7 @@
           summaryEl.innerHTML = `
             <div class="flex items-center h-6 shrink-0 whitespace-nowrap">
               <span class="font-extrabold text-orange-600 mr-2">출근</span>
-              <strong class="font-mono text-slate-800">${rec.clockInTime || '-'}</strong>
+              <strong class="font-mono text-slate-800">${rec.clockInTime || '-'}</strong>${clockInOverHtml}
             </div>
             <div class="flex items-start gap-2 shrink-0">
               <span class="font-extrabold text-orange-600 leading-6 whitespace-nowrap">식사</span>
@@ -872,6 +940,83 @@
         }
         wrapperEl.classList.add('hidden');
         wrapperEl.classList.remove('flex');
+      }
+    }
+
+    // 초과 사유 입력 모달 열기 / 닫기 / 저장
+    let activeReasonTarget = { targetType: '', targetIndex: 0 };
+
+    function openReasonModal(targetType, targetIndex = 0) {
+      const cur = getCurrentEmployee();
+      if (!cur) return;
+      const rec = dailyMap[cur.empId];
+      if (!rec) return;
+
+      activeReasonTarget = { targetType, targetIndex };
+      let labelText = '';
+      let existingReason = '';
+
+      if (targetType === 'CLOCK_IN') {
+        labelText = `출근 초과 (${rec.clockInTime || '-'})`;
+        existingReason = rec.clockInReason || '';
+      } else if (targetType === 'MEAL') {
+        const m = rec.meals?.[targetIndex];
+        if (!m) return;
+        labelText = `식사 초과 (${m.startTime} ~ ${m.endTime} · ${getExactDurationMMSS(m)})`;
+        existingReason = m.reason || '';
+      } else if (targetType === 'REST') {
+        const r = rec.rests?.[targetIndex];
+        if (!r) return;
+        labelText = `휴게 #${targetIndex + 1} 초과 (${r.startTime} ~ ${r.endTime} · ${getExactDurationMMSS(r)})`;
+        existingReason = r.reason || '';
+      }
+
+      document.getElementById('reasonTargetLabel').textContent = labelText;
+      document.getElementById('reasonTextarea').value = existingReason;
+      const modal = document.getElementById('reasonModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('reasonTextarea').focus(), 50);
+    }
+
+    function closeReasonModal() {
+      const modal = document.getElementById('reasonModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function submitOvertimeReason(e) {
+      e.preventDefault();
+      const cur = getCurrentEmployee();
+      if (!cur) return;
+      const reason = document.getElementById('reasonTextarea').value.trim();
+
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_overtime_reason',
+            date: todayDate,
+            empId: cur.empId,
+            targetType: activeReasonTarget.targetType,
+            targetIndex: activeReasonTarget.targetIndex,
+            reason,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '사유 저장에 실패했습니다.', true);
+          return;
+        }
+        if (data.daily) {
+          dailyMap = data.daily;
+        }
+        closeReasonModal();
+        renderPunchButtons();
+        showToast(reason ? '초과 사유가 저장되었습니다.' : '초과 사유가 비워졌습니다.');
+      } catch {
+        showToast('서버 통신 오류가 발생했습니다.', true);
       }
     }
 

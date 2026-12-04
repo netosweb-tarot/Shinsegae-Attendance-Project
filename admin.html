@@ -287,6 +287,25 @@
     </div>
   </div>
 
+  <!-- 초과 사유 상세 보기 모달 -->
+  <div id="reasonViewModal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4" onclick="if(event.target===this) closeReasonViewModal()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+      <div class="header-bright px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">📝 초과 사유 상세</h3>
+          <p id="reasonViewSubtitle" class="text-xs font-semibold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeReasonViewModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-1">✕</button>
+      </div>
+      <div id="reasonViewBody" class="p-5 space-y-3 max-h-[65vh] overflow-y-auto"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button type="button" onclick="closeReasonViewModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 전체 대시보드 래퍼 -->
   <div class="w-full max-w-6xl space-y-4 sm:space-y-6">
     
@@ -452,18 +471,22 @@
       <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-1">
         <div class="flex flex-wrap items-center gap-3 sm:gap-5">
           <span class="inline-flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+            <strong class="text-slate-700">출근 규정</strong> 오전 10:00 / 석간 13:00 이하
+          </span>
+          <span class="inline-flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <strong class="text-slate-700">식사시간 규정</strong> 1시간(60분) 이하
+            <strong class="text-slate-700">식사 규정</strong> 60분 이하
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            <strong class="text-slate-700">휴게시간 규정</strong> 1회 10분 미만
+            <strong class="text-slate-700">휴게 규정</strong> 1회 10분 이하
           </span>
         </div>
         <div class="flex items-center gap-4 font-semibold">
           <span class="inline-flex items-center gap-1.5 text-orange-800">
             <span class="w-3.5 h-3.5 rounded bg-[#ffedd5] border border-orange-300 inline-block"></span>
-            식사/휴게 시간 초과 (주황색 표시)
+            출근/식사/휴게 초과 (주황색 표시)
           </span>
         </div>
       </div>
@@ -497,7 +520,7 @@
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">퇴근시간</th>
                 <th colspan="3" class="border-r border-b border-slate-200 py-1.5 px-2 bg-sky-50/50 text-sky-900">식사시간</th>
                 <th colspan="4" class="border-r border-b border-slate-200 py-1.5 px-2 bg-indigo-50/40 text-indigo-900">휴계시간</th>
-                <th rowspan="2" class="py-2.5 px-2 w-28">일일데이터</th>
+                <th rowspan="2" class="py-2.5 px-2 w-36">일일데이터</th>
               </tr>
               <tr class="bg-slate-50 font-bold text-slate-600 border-b border-slate-300">
                 <th class="border-r border-slate-200 py-1.5 px-2 w-20">시작</th>
@@ -710,6 +733,14 @@
       const m = Math.floor(sec / 60);
       const s = sec % 60;
       return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function evalClockIn(clockInTime, shiftType) {
+      if (!clockInTime) return '';
+      const sec = timeToSec(clockInTime);
+      if (sec === null) return '';
+      const limitSec = shiftType === '석간' ? 13 * 3600 : 10 * 3600;
+      return sec > limitSec ? 'orange' : '';
     }
 
     function evalMeal(meal) {
@@ -964,8 +995,51 @@
               }
             }
 
+            const inStatus = first ? evalClockIn(rec?.clockInTime, emp.shiftType) : '';
+            const inReason = first ? (rec?.clockInReason || '') : '';
             const mStatus = meal ? evalMeal(meal) : '';
+            const mReason = meal?.reason || '';
             const rStatus = rest ? evalRest(rest) : '';
+            const rReason = rest?.reason || '';
+
+            const rowReasonParts = [];
+            if (inStatus === 'orange' || inReason) {
+              rowReasonParts.push(`[출근] ${inReason || '미작성'}`);
+            }
+            if (mStatus === 'orange' || mReason) {
+              rowReasonParts.push(`[식사] ${mReason || '미작성'}`);
+            }
+            if (rStatus === 'orange' || rReason) {
+              rowReasonParts.push(`[휴게] ${rReason || '미작성'}`);
+            }
+
+            // 하루 전체 초과 여부 & 사유 미리보기 (첫 번째 행의 [사유] 버튼용)
+            let dayHasOvertime = false;
+            let dayHasReason = false;
+            const dayTipLines = [];
+            if (first) {
+              if (inStatus === 'orange' || rec?.clockInReason) {
+                if (inStatus === 'orange') dayHasOvertime = true;
+                if (rec?.clockInReason) dayHasReason = true;
+                dayTipLines.push(`출근: ${rec?.clockInReason || '미작성'}`);
+              }
+              meals.forEach((mItem) => {
+                const ms = evalMeal(mItem);
+                if (ms === 'orange' || mItem.reason) {
+                  if (ms === 'orange') dayHasOvertime = true;
+                  if (mItem.reason) dayHasReason = true;
+                  dayTipLines.push(`식사: ${mItem.reason || '미작성'}`);
+                }
+              });
+              rests.forEach((rItem, rIdx) => {
+                const rs = evalRest(rItem);
+                if (rs === 'orange' || rItem.reason) {
+                  if (rs === 'orange') dayHasOvertime = true;
+                  if (rItem.reason) dayHasReason = true;
+                  dayTipLines.push(`휴게#${rIdx + 1}: ${rItem.reason || '미작성'}`);
+                }
+              });
+            }
 
             empRows.push({
               isSeparator: false,
@@ -978,16 +1052,24 @@
               empName: first ? emp.name : '',
               workDate: first ? rec?.clockInDate || d : '',
               inTime: first ? rec?.clockInTime || '' : '',
+              inStatus,
+              inReason,
               outTime: first ? rec?.clockOutTime || '' : '',
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
               mDur: meal?.startTime ? (meal.endTime ? getExactDurationMMSS(meal) : '진행중') : '',
               mStatus,
+              mReason,
               rStart: rest?.startTime || '',
               rEnd: rest?.endTime || '',
               rDur: rest?.startTime ? (rest.endTime ? getExactDurationMMSS(rest) : '진행중') : '',
               rGap: restGapText,
               rStatus,
+              rReason,
+              rowReasonSummary: rowReasonParts.join(' / '),
+              dayHasOvertime,
+              dayHasReason,
+              dayReasonTooltip: dayTipLines.join('\n'),
             });
           }
         }
@@ -1012,12 +1094,19 @@
             if (r.isSeparator) {
               return `<tr class="h-3.5 bg-slate-100/90 border-y-2 border-slate-300"><td colspan="13"></td></tr>`;
             }
+            const reasonBtnHtml =
+              r.isFirst && (r.dayHasOvertime || r.dayHasReason)
+                ? r.dayHasReason
+                  ? `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="${escapeHtml(r.dayReasonTooltip)}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-300 text-[11px] font-bold transition-all">사유</button>`
+                  : `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="초과 사유가 아직 작성되지 않았습니다." class="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 border border-slate-300 text-[11px] font-bold transition-all">미작성</button>`
+                : '';
+
             return `
         <tr class="h-8 hover:bg-slate-50/80 transition-colors" ondblclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" title="더블클릭하거나 [수정] 버튼으로 근태 시간을 편집할 수 있습니다.">
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
           <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.workDate}</td>
-          <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.inTime}</td>
+          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.inStatus)}">${r.inTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.outTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mEnd}</td>
@@ -1030,6 +1119,7 @@
             ${
               r.isFirst && r.hasRecord
                 ? `<div class="inline-flex items-center gap-1">
+                    ${reasonBtnHtml}
                     <button type="button" onclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold transition-all">수정</button>
                     <button type="button" onclick="resetDailyData('${r.rawEmpId}', '${r.rawEmpName}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all">초기화</button>
                   </div>`
@@ -1056,6 +1146,8 @@
               targetDate: r.targetDate,
               hasRecord: r.hasRecord,
               inTime: r.inTime,
+              inStatus: r.inStatus,
+              inReason: r.inReason,
               outTime: r.outTime,
               meals: [],
               rests: [],
@@ -1064,10 +1156,10 @@
           const curGroup = cardGroups[cardGroups.length - 1];
           if (curGroup) {
             if (r.mStart) {
-              curGroup.meals.push({ start: r.mStart, end: r.mEnd, dur: r.mDur, status: r.mStatus });
+              curGroup.meals.push({ start: r.mStart, end: r.mEnd, dur: r.mDur, status: r.mStatus, reason: r.mReason });
             }
             if (r.rStart) {
-              curGroup.rests.push({ start: r.rStart, end: r.rEnd, dur: r.rDur, gap: r.rGap, status: r.rStatus });
+              curGroup.rests.push({ start: r.rStart, end: r.rEnd, dur: r.rDur, gap: r.rGap, status: r.rStatus, reason: r.rReason });
             }
           }
         }
@@ -1082,13 +1174,22 @@
                 ? g.meals
                     .map(
                       (m) => `
-                  <div class="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border ${
+                  <div class="rounded-xl border overflow-hidden ${
                     m.status === 'orange'
-                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c]'
                       : 'bg-white border-slate-200 text-slate-700'
                   }">
-                    <span class="font-mono text-[11px] tracking-tight whitespace-nowrap">${m.start} ~ ${m.end || '진행중'}</span>
-                    <span class="font-mono text-[11px] font-bold shrink-0 whitespace-nowrap">${m.dur}${m.status === 'orange' ? ' 초과' : ''}</span>
+                    <div class="flex items-center justify-between gap-1.5 px-2.5 py-2 ${m.status === 'orange' ? 'font-bold' : ''}">
+                      <span class="font-mono text-[11px] tracking-tight whitespace-nowrap">${m.start} ~ ${m.end || '진행중'}</span>
+                      <span class="font-mono text-[11px] font-bold shrink-0 whitespace-nowrap">${m.dur}${m.status === 'orange' ? ' 초과' : ''}</span>
+                    </div>
+                    ${
+                      m.status === 'orange' || m.reason
+                        ? `<div class="px-2.5 py-1.5 text-[11px] border-t border-orange-200/80 bg-white/75 text-slate-700 leading-snug">💬 <strong class="text-orange-700">사유:</strong> ${
+                            m.reason ? escapeHtml(m.reason) : '<span class="text-slate-400">미작성</span>'
+                          }</div>`
+                        : ''
+                    }
                   </div>`
                     )
                     .join('')
@@ -1099,20 +1200,36 @@
                 ? g.rests
                     .map(
                       (r) => `
-                  <div class="grid grid-cols-[1fr_auto_60px] items-center gap-1.5 px-2.5 py-2 rounded-xl border ${
+                  <div class="rounded-xl border overflow-hidden ${
                     r.status === 'orange'
-                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c]'
                       : 'bg-white border-slate-200 text-slate-700'
                   }">
-                    <span class="font-mono text-[11px] tracking-tight whitespace-nowrap min-w-0">${r.start} ~ ${r.end || '진행중'}</span>
-                    <span class="font-mono text-[11px] font-bold text-right whitespace-nowrap">${r.dur}${r.status === 'orange' ? ' 초과' : ''}</span>
-                    <span class="text-[10.5px] font-normal text-right whitespace-nowrap border-l pl-1.5 ${
-                      r.status === 'orange' ? 'border-orange-300 text-[#c2410c]/80' : 'border-slate-200 text-slate-400'
-                    }">${r.gap || '-'}</span>
+                    <div class="grid grid-cols-[1fr_auto_60px] items-center gap-1.5 px-2.5 py-2 ${r.status === 'orange' ? 'font-bold' : ''}">
+                      <span class="font-mono text-[11px] tracking-tight whitespace-nowrap min-w-0">${r.start} ~ ${r.end || '진행중'}</span>
+                      <span class="font-mono text-[11px] font-bold text-right whitespace-nowrap">${r.dur}${r.status === 'orange' ? ' 초과' : ''}</span>
+                      <span class="text-[10.5px] font-normal text-right whitespace-nowrap border-l pl-1.5 ${
+                        r.status === 'orange' ? 'border-orange-300 text-[#c2410c]/80' : 'border-slate-200 text-slate-400'
+                      }">${r.gap || '-'}</span>
+                    </div>
+                    ${
+                      r.status === 'orange' || r.reason
+                        ? `<div class="px-2.5 py-1.5 text-[11px] border-t border-orange-200/80 bg-white/75 text-slate-700 leading-snug">💬 <strong class="text-orange-700">사유:</strong> ${
+                            r.reason ? escapeHtml(r.reason) : '<span class="text-slate-400">미작성</span>'
+                          }</div>`
+                        : ''
+                    }
                   </div>`
                     )
                     .join('')
                 : `<div class="text-xs text-slate-400 px-1">-</div>`;
+
+            const inReasonHtml =
+              g.inStatus === 'orange' || g.inReason
+                ? `<div class="rounded-xl border border-orange-200 bg-orange-50/60 px-3 py-1.5 text-[11px] text-slate-700 leading-snug">💬 <strong class="text-orange-700">출근 초과 사유:</strong> ${
+                    g.inReason ? escapeHtml(g.inReason) : '<span class="text-slate-400">미작성</span>'
+                  }</div>`
+                : '';
 
             return `
               <div class="p-3.5 bg-white space-y-2.5">
@@ -1125,15 +1242,20 @@
                 </div>
 
                 <div class="grid grid-cols-2 gap-2 text-xs">
-                  <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between">
-                    <span class="text-slate-500 font-semibold">출근</span>
-                    <span class="font-mono font-bold text-slate-800">${g.inTime || '-'}</span>
+                  <div class="border rounded-xl px-3 py-2 flex items-center justify-between ${
+                    g.inStatus === 'orange'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }">
+                    <span class="${g.inStatus === 'orange' ? 'text-[#c2410c] font-bold' : 'text-slate-500 font-semibold'}">출근</span>
+                    <span class="font-mono font-bold ${g.inStatus === 'orange' ? 'text-[#c2410c]' : 'text-slate-800'}">${g.inTime || '-'}${g.inStatus === 'orange' ? ' 초과' : ''}</span>
                   </div>
                   <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between">
                     <span class="text-slate-500 font-semibold">퇴근</span>
                     <span class="font-mono font-bold text-slate-800">${g.outTime || '-'}</span>
                   </div>
                 </div>
+                ${inReasonHtml}
 
                 <div class="space-y-1">
                   <div class="text-[11px] font-bold text-slate-500">🍽️ 식사시간</div>
@@ -1161,6 +1283,76 @@
       }
     }
 
+    function openReasonViewModal(empId, dateStr) {
+      const emp = employees.find((e) => e.empId === empId);
+      const rec = statsRecordsByDate[dateStr]?.[empId];
+      if (!rec) return;
+
+      const empName = emp ? emp.name : empId;
+      document.getElementById('reasonViewSubtitle').textContent = `${empName} (${empId}) · ${dateStr}`;
+
+      const items = [];
+      const inSt = evalClockIn(rec.clockInTime, emp?.shiftType);
+      if (inSt === 'orange' || rec.clockInReason) {
+        items.push({
+          label: '출근 초과',
+          time: rec.clockInTime || '-',
+          reason: rec.clockInReason || '',
+        });
+      }
+      const meals = Array.isArray(rec.meals) ? rec.meals : [];
+      meals.forEach((m) => {
+        if (evalMeal(m) === 'orange' || m.reason) {
+          items.push({
+            label: '식사 초과',
+            time: `${m.startTime} ~ ${m.endTime || '진행중'} (${m.endTime ? getExactDurationMMSS(m) : '진행중'})`,
+            reason: m.reason || '',
+          });
+        }
+      });
+      const rests = Array.isArray(rec.rests) ? rec.rests : [];
+      rests.forEach((r, idx) => {
+        if (evalRest(r) === 'orange' || r.reason) {
+          items.push({
+            label: `휴게 #${idx + 1} 초과`,
+            time: `${r.startTime} ~ ${r.endTime || '진행중'} (${r.endTime ? getExactDurationMMSS(r) : '진행중'})`,
+            reason: r.reason || '',
+          });
+        }
+      });
+
+      const bodyEl = document.getElementById('reasonViewBody');
+      if (items.length === 0) {
+        bodyEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">초과 사유 내역이 없습니다.</div>`;
+      } else {
+        bodyEl.innerHTML = items
+          .map(
+            (it) => `
+            <div class="rounded-xl border border-orange-200 bg-orange-50/40 p-3.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-[#ffedd5] text-[#c2410c] border border-orange-300 text-[11px] font-bold">${it.label}</span>
+                <span class="font-mono text-xs font-bold text-slate-700">${it.time}</span>
+              </div>
+              <div class="text-sm text-slate-800 bg-white border border-slate-200/80 rounded-lg px-3 py-2 whitespace-pre-wrap leading-relaxed">
+                ${it.reason ? escapeHtml(it.reason) : '<span class="text-slate-400 text-xs">상담사가 아직 초과 사유를 작성하지 않았습니다.</span>'}
+              </div>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      const modal = document.getElementById('reasonViewModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeReasonViewModal() {
+      const modal = document.getElementById('reasonViewModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
     async function downloadExcel() {
       const sDate = document.getElementById('startDateInput').value || todayDate;
       const eDate = document.getElementById('endDateInput').value || sDate;
@@ -1177,7 +1369,7 @@
         views: [{ showGridLines: true }],
       });
 
-      // A ~ L열 (12개 칼럼: 일 칼럼 1개로 통합)
+      // A ~ M열 (13개 칼럼: 초과 사유 포함)
       sheet.columns = [
         { key: 'c1', width: 14 }, // A: 상담사ID
         { key: 'c2', width: 12 }, // B: 상담사명
@@ -1191,6 +1383,7 @@
         { key: 'c10', width: 12 }, // J: 휴게 끝
         { key: 'c11', width: 10 }, // K: 휴게 시간
         { key: 'c12', width: 14 }, // L: 휴게간격
+        { key: 'c13', width: 28 }, // M: 초과 사유
       ];
 
       const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
@@ -1207,7 +1400,7 @@
         right: { style: 'thin', color: { argb: 'FF94A3B8' } },
       };
 
-      sheet.mergeCells('A1:L1');
+      sheet.mergeCells('A1:M1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = '근태 관리 통계';
       titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
@@ -1216,7 +1409,7 @@
 
       sheet.getRow(2).height = 10;
 
-      sheet.mergeCells('A3:L3');
+      sheet.mergeCells('A3:M3');
       const deptCell = sheet.getCell('A3');
       deptCell.value = '구분 : 신세계 주차 통합 센터';
       deptCell.font = { ...baseFont, size: 10, bold: false };
@@ -1229,7 +1422,7 @@
       periodCell.font = { ...baseFont, size: 10, bold: false };
       periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
 
-      sheet.mergeCells('E4:L4');
+      sheet.mergeCells('E4:M4');
       const workerCell = sheet.getCell('E4');
       workerCell.value = workerText;
       workerCell.font = { ...baseFont, size: 10, bold: false };
@@ -1256,8 +1449,9 @@
         '',
         '',
         '',
+        '초과 사유',
       ];
-      hRow2.values = ['', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격'];
+      hRow2.values = ['', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격', ''];
 
       sheet.mergeCells('A6:A7');
       sheet.mergeCells('B6:B7');
@@ -1266,10 +1460,11 @@
       sheet.mergeCells('E6:E7');
       sheet.mergeCells('F6:H6');
       sheet.mergeCells('I6:L6');
+      sheet.mergeCells('M6:M7');
 
       for (let r = 6; r <= 7; r++) {
         const row = sheet.getRow(r);
-        for (let c = 1; c <= 12; c++) {
+        for (let c = 1; c <= 13; c++) {
           const cell = row.getCell(c);
           cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
           cell.fill = {
@@ -1282,7 +1477,7 @@
         }
       }
 
-      // 식사/휴게 규정 초과 시에만 주황색 배경 강조 (엑셀 PDF 참고 양식과 동일한 은은한 주황색 #FCE4D6)
+      // 출근/식사/휴게 규정 초과 시에만 주황색 배경 강조 (엑셀 PDF 참고 양식과 동일한 은은한 주황색 #FCE4D6)
       const applyStatusStyle = (cell, status) => {
         if (status === 'orange') {
           cell.fill = {
@@ -1318,15 +1513,21 @@
           r.rEnd || '',
           r.rDur || '',
           r.rGap || '',
+          r.rowReasonSummary || '',
         ];
 
-        for (let c = 1; c <= 12; c++) {
+        for (let c = 1; c <= 13; c++) {
           const cell = row.getCell(c);
           cell.font = { ...baseFont };
-          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: c === 13 ? 'left' : 'center',
+            wrapText: c === 13,
+          };
           cell.border = thinBorder;
         }
 
+        applyStatusStyle(row.getCell(4), r.inStatus);
         applyStatusStyle(row.getCell(6), r.mStatus);
         applyStatusStyle(row.getCell(7), r.mStatus);
         applyStatusStyle(row.getCell(8), r.mStatus);

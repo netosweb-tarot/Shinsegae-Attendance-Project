@@ -905,6 +905,7 @@ export default async function handler(req, res) {
         return null;
       };
 
+      const prevRec = await getEmployeeDailyRecord(targetDate, targetEmpId);
       const raw = updatedRecord && typeof updatedRecord === 'object' ? updatedRecord : {};
       const clockInTime = normalizeTime(raw.clockInTime);
       const clockOutTime = normalizeTime(raw.clockOutTime);
@@ -925,11 +926,15 @@ export default async function handler(req, res) {
         if (!st && et) {
           return res.status(400).json({ error: '식사 시작 시간을 입력해 주세요.' });
         }
+        const prevMeal = Array.isArray(prevRec?.meals)
+          ? prevRec.meals.find((pm) => pm.id && pm.id === m.id) || prevRec.meals[i]
+          : null;
         cleanMeals.push({
           id: m.id || `meal_${Date.now()}_${i}`,
           startTime: st,
           endTime: et,
           durationMin: et ? calcDurationMinutes(st, et) : 0,
+          reason: typeof m.reason === 'string' ? m.reason.trim().slice(0, 300) : prevMeal?.reason || '',
         });
       }
 
@@ -946,11 +951,15 @@ export default async function handler(req, res) {
         if (!st && et) {
           return res.status(400).json({ error: '휴게 시작 시간을 입력해 주세요.' });
         }
+        const prevRest = Array.isArray(prevRec?.rests)
+          ? prevRec.rests.find((pr) => pr.id && pr.id === r.id) || prevRec.rests[i]
+          : null;
         cleanRests.push({
           id: r.id || `rest_${Date.now()}_${i}`,
           startTime: st,
           endTime: et,
           durationMin: et ? calcDurationMinutes(st, et) : 0,
+          reason: typeof r.reason === 'string' ? r.reason.trim().slice(0, 300) : prevRest?.reason || '',
         });
       }
 
@@ -960,6 +969,12 @@ export default async function handler(req, res) {
             empId: targetEmpId,
             clockInDate: clockInTime ? targetDate : '',
             clockInTime,
+            clockInReason:
+              typeof raw.clockInReason === 'string'
+                ? raw.clockInReason.trim().slice(0, 300)
+                : clockInTime
+                ? prevRec?.clockInReason || ''
+                : '',
             clockOutDate: clockOutTime ? targetDate : '',
             clockOutTime,
             meals: cleanMeals,
@@ -971,6 +986,45 @@ export default async function handler(req, res) {
       const employees = await getEmployees();
       const daily = await getDailyData(targetDate, employees);
       return res.status(200).json({ ok: true, record: cleanRecord, daily });
+    }
+
+    // 7-2. 초과 사유 저장 (출근 / 식사 / 휴게 초과 시 상담사가 사유 입력·수정)
+    if (action === 'save_overtime_reason') {
+      const { date, empId, targetType, targetIndex, reason } = body;
+      const targetDate = String(date || nowKst.dateStr).trim();
+      const targetEmpId = String(empId || '').trim();
+      const cleanReason = String(reason || '').trim().slice(0, 300);
+
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      const record = await getEmployeeDailyRecord(targetDate, targetEmpId);
+      if (!record) {
+        return res.status(404).json({ error: '해당 날짜의 근태 기록을 찾을 수 없습니다.' });
+      }
+
+      if (targetType === 'CLOCK_IN') {
+        record.clockInReason = cleanReason;
+      } else if (targetType === 'MEAL') {
+        const idx = Number(targetIndex || 0);
+        if (!Array.isArray(record.meals) || !record.meals[idx]) {
+          return res.status(404).json({ error: '해당 식사 기록을 찾을 수 없습니다.' });
+        }
+        record.meals[idx].reason = cleanReason;
+      } else if (targetType === 'REST') {
+        const idx = Number(targetIndex || 0);
+        if (!Array.isArray(record.rests) || !record.rests[idx]) {
+          return res.status(404).json({ error: '해당 휴게 기록을 찾을 수 없습니다.' });
+        }
+        record.rests[idx].reason = cleanReason;
+      } else {
+        return res.status(400).json({ error: '올바르지 않은 초과 항목입니다.' });
+      }
+
+      await setEmployeeDailyRecord(targetDate, targetEmpId, record);
+      const employees = await getEmployees();
+      const daily = await getDailyData(targetDate, employees);
+      return res.status(200).json({ ok: true, record, daily });
     }
 
     // 8. 소원 수리 (실명 건의함: 등록 / 조회 / 관리자 확인·답변 / 삭제)
