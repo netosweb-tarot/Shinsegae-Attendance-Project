@@ -15,6 +15,7 @@ const DEFAULT_EMPLOYEES = [
 
 const DEFAULT_ADMIN_PIN = '1440';
 const DESTRUCTIVE_ACTION_PIN = '1441';
+const SERVER_BUILD_ID = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || 'local-dev';
 
 function hashPassword(pw) {
   return crypto
@@ -447,6 +448,7 @@ export default async function handler(req, res) {
       const daily = await getDailyData(dateStr, employees);
       return res.status(200).json({
         ok: true,
+        buildId: SERVER_BUILD_ID,
         serverDate: nowKst.dateStr,
         serverTime: nowKst.timeStr,
         serverTimestampMs: nowKst.timestampMs,
@@ -590,6 +592,7 @@ export default async function handler(req, res) {
 
       return res.status(200).json({
         ok: true,
+        buildId: SERVER_BUILD_ID,
         record,
         daily: updatedDaily,
         serverTime: timeStr,

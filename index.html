@@ -494,6 +494,7 @@
     let currentTimeStr = '00:00:00';
     let serverTimeOffsetMs = 0;
     let dailyMap = {};
+    let loadedBuildId = '';
     // 관리자 모니터링 모드(?monitor=true) 및 전용 어플 실행(?app=ssg_desktop_v1) 여부 확인
     const urlParams = new URLSearchParams(window.location.search);
     const isMonitorMode = urlParams.get('monitor') === 'true' && window.self !== window.top;
@@ -1284,6 +1285,9 @@
         });
         const data = await resp.json();
         if (data.ok) {
+          if (!loadedBuildId && data.buildId) {
+            loadedBuildId = data.buildId;
+          }
           employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
           todayDate = data.serverDate || '2026-11-28';
           if (data.serverTimestampMs) {
@@ -1321,6 +1325,9 @@
         });
         const data = await resp.json();
         if (data.ok) {
+          if (!loadedBuildId && data.buildId) {
+            loadedBuildId = data.buildId;
+          }
           employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
           dailyMap = data.daily || {};
           renderEmpHeaderInfo();
@@ -1422,6 +1429,24 @@
             showToast(open ? `${cur.name}님 식사를 시작합니다.` : `${cur.name}님 식사가 종료되었습니다.`);
           } else if (actualPunchType === 'CANCEL_MEAL') {
             showToast(`${cur.name}님 식사 기록이 삭제(초기화)되었습니다.`);
+          }
+
+          // 식사/휴식 버튼 클릭 시 서버에 새 배포 버전이 감지되면 1.2초 후 조용히 자동 새로고침 (추가 서버 요청 0건)
+          if (
+            (actualPunchType === 'MEAL_TOGGLE' || actualPunchType === 'REST_TOGGLE') &&
+            loadedBuildId &&
+            data.buildId &&
+            data.buildId !== loadedBuildId
+          ) {
+            setTimeout(() => {
+              const anyModalOpen = ['settingsModal', 'wishModal', 'reasonModal'].some((id) => {
+                const el = document.getElementById(id);
+                return el && !el.classList.contains('hidden');
+              });
+              if (!anyModalOpen) {
+                window.location.reload();
+              }
+            }, 1200);
           }
         }
       } catch {
