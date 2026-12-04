@@ -520,7 +520,7 @@
                 <th rowspan="2" class="border-r border-slate-200 py-2.5 px-2 w-20">퇴근시간</th>
                 <th colspan="3" class="border-r border-b border-slate-200 py-1.5 px-2 bg-sky-50/50 text-sky-900">식사시간</th>
                 <th colspan="4" class="border-r border-b border-slate-200 py-1.5 px-2 bg-indigo-50/40 text-indigo-900">휴계시간</th>
-                <th rowspan="2" class="py-2.5 px-2 w-36">일일데이터</th>
+                <th rowspan="2" class="py-2.5 px-2 whitespace-nowrap">일일데이터</th>
               </tr>
               <tr class="bg-slate-50 font-bold text-slate-600 border-b border-slate-300">
                 <th class="border-r border-slate-200 py-1.5 px-2 w-20">시작</th>
@@ -1097,8 +1097,8 @@
             const reasonBtnHtml =
               r.isFirst && (r.dayHasOvertime || r.dayHasReason)
                 ? r.dayHasReason
-                  ? `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="${escapeHtml(r.dayReasonTooltip)}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-300 text-[11px] font-bold transition-all">사유</button>`
-                  : `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="초과 사유가 아직 작성되지 않았습니다." class="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 border border-slate-300 text-[11px] font-bold transition-all">미작성</button>`
+                  ? `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="${escapeHtml(r.dayReasonTooltip)}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-300 text-[11px] font-bold whitespace-nowrap transition-all">사유</button>`
+                  : `<button type="button" onclick="openReasonViewModal('${r.rawEmpId}', '${r.targetDate}')" title="초과 사유가 아직 작성되지 않았습니다." class="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 border border-slate-300 text-[11px] font-bold whitespace-nowrap transition-all">미작성</button>`
                 : '';
 
             return `
@@ -1115,13 +1115,13 @@
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rEnd}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.rStatus)}">${r.rDur}</td>
           <td class="border-r border-slate-200 px-2 font-medium text-slate-700 bg-slate-50/60">${r.rGap}</td>
-          <td class="px-1.5">
+          <td class="px-1.5 whitespace-nowrap">
             ${
               r.isFirst && r.hasRecord
-                ? `<div class="inline-flex items-center gap-1">
+                ? `<div class="inline-flex items-center gap-1 whitespace-nowrap">
                     ${reasonBtnHtml}
-                    <button type="button" onclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold transition-all">수정</button>
-                    <button type="button" onclick="resetDailyData('${r.rawEmpId}', '${r.rawEmpName}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all">초기화</button>
+                    <button type="button" onclick="openRecordEditModal('EDIT', '${r.rawEmpId}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold whitespace-nowrap transition-all">수정</button>
+                    <button type="button" onclick="resetDailyData('${r.rawEmpId}', '${r.rawEmpName}', '${r.targetDate}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold whitespace-nowrap transition-all">초기화</button>
                   </div>`
                 : ''
             }
