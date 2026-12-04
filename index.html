@@ -891,14 +891,14 @@
                   const badge = m.endTime ? makeBadge(status, '정상', '초과') : '';
                   const reasonBtn = status === 'red' ? makeReasonBtn('MEAL', idx, m.reason) : '';
                   const durText = m.endTime ? `(${getExactDurationMMSS(m)})` : '';
-                  return `<div class="grid grid-cols-[126px_46px_auto] items-center gap-1 whitespace-nowrap">
+                  return `<div class="grid grid-cols-[126px_46px_auto] items-center h-6 gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${m.startTime} ~ ${m.endTime || '진행중'}</strong>
                     <strong class="font-mono text-right text-slate-600">${durText}</strong>
                     <div class="flex items-center justify-start gap-1 pl-1">${badge}${reasonBtn}</div>
                   </div>`;
                 })
                 .join('')
-            : '<strong class="leading-6 text-slate-400">-</strong>';
+            : '<strong class="h-6 inline-flex items-center text-slate-400">-</strong>';
 
           const restText = rec.rests?.length
             ? rec.rests
@@ -907,14 +907,14 @@
                   const badge = r.endTime ? makeBadge(status, '정상', '초과') : '';
                   const reasonBtn = status === 'red' ? makeReasonBtn('REST', idx, r.reason) : '';
                   const durText = r.endTime ? `(${getExactDurationMMSS(r)})` : '';
-                  return `<div class="grid grid-cols-[126px_46px_auto] items-center gap-1 whitespace-nowrap">
+                  return `<div class="grid grid-cols-[126px_46px_auto] items-center h-6 gap-1 whitespace-nowrap">
                     <strong class="font-mono text-left text-slate-800">${r.startTime} ~ ${r.endTime || '진행중'}</strong>
                     <strong class="font-mono text-right text-slate-600">${durText}</strong>
                     <div class="flex items-center justify-start gap-1 pl-1">${badge}${reasonBtn}</div>
                   </div>`;
                 })
                 .join('')
-            : '<strong class="leading-6 text-slate-400">-</strong>';
+            : '<strong class="h-6 inline-flex items-center text-slate-400">-</strong>';
 
           summaryEl.innerHTML = `
             <div class="flex items-center h-6 shrink-0 whitespace-nowrap">
@@ -922,11 +922,11 @@
               <strong class="font-mono text-slate-800">${rec.clockInTime || '-'}</strong>${clockInOverHtml}
             </div>
             <div class="flex items-start gap-2 shrink-0">
-              <span class="font-extrabold text-orange-600 leading-6 whitespace-nowrap">식사</span>
+              <span class="font-extrabold text-orange-600 h-6 inline-flex items-center whitespace-nowrap">식사</span>
               <div class="flex flex-col gap-1.5">${mealText}</div>
             </div>
             <div class="flex items-start gap-2 shrink-0">
-              <span class="font-extrabold text-orange-600 leading-6 whitespace-nowrap">휴게</span>
+              <span class="font-extrabold text-orange-600 h-6 inline-flex items-center whitespace-nowrap">휴게</span>
               <div class="flex flex-col gap-1.5">${restText}</div>
             </div>
           `;
