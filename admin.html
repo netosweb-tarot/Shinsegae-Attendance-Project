@@ -2140,7 +2140,7 @@
                           <span class="font-extrabold text-sky-700">💬 관리자 답변</span>
                           <div class="flex items-center gap-2.5">
                             <span class="font-mono text-slate-400">${escapeHtml(rep.createdAt || '')}</span>
-                            <button type="button" onclick="deleteWishReply('${w.id}', '${escapeHtml(rep.id)}')" class="text-slate-400 hover:text-rose-600 font-bold transition-colors">삭제</button>
+                            <button type="button" onclick="deleteWishReply('${w.id}', '${escapeHtml(rep.id)}')" class="px-2.5 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all">삭제</button>
                           </div>
                         </div>
                         <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(rep.content)}</div>
