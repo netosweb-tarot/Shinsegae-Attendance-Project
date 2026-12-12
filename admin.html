@@ -2123,12 +2123,41 @@
 
               <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed px-1">${escapeHtml(w.content)}</div>
 
+              ${(() => {
+                const replies = Array.isArray(w.replies)
+                  ? w.replies
+                  : w.adminReply
+                  ? [{ id: `reply_legacy_${w.id}`, content: w.adminReply, createdAt: w.repliedAt || '' }]
+                  : [];
+                if (replies.length === 0) return '';
+                return `
+                  <div class="space-y-2 pt-1">
+                    ${replies
+                      .map(
+                        (rep) => `
+                      <div class="bg-sky-50/70 border border-sky-200/80 rounded-xl px-4 py-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                          <span class="font-extrabold text-sky-700">💬 관리자 답변</span>
+                          <div class="flex items-center gap-2.5">
+                            <span class="font-mono text-slate-400">${escapeHtml(rep.createdAt || '')}</span>
+                            <button type="button" onclick="deleteWishReply('${w.id}', '${escapeHtml(rep.id)}')" class="text-slate-400 hover:text-rose-600 font-bold transition-colors">삭제</button>
+                          </div>
+                        </div>
+                        <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(rep.content)}</div>
+                      </div>`
+                      )
+                      .join('')}
+                  </div>
+                `;
+              })()}
+
               <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
                 <input
                   id="replyInput_${w.id}"
                   type="text"
-                  value="${escapeHtml(w.adminReply || '')}"
-                  placeholder="관리자 답변을 입력하거나 비워두고 [확인 완료]만 누르셔도 됩니다."
+                  value=""
+                  onkeydown="if(event.key==='Enter'){ event.preventDefault(); saveWishReply('${w.id}'); }"
+                  placeholder="관리자 답변을 입력해 주세요. (비워두고 누르면 확인 완료 처리)"
                   class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 <button
@@ -2136,7 +2165,7 @@
                   onclick="saveWishReply('${w.id}')"
                   class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-2xs shrink-0 transition-all"
                 >
-                  확인 완료 / 답변 저장
+                  확인 완료 / 답변 등록
                 </button>
               </div>
               ${
@@ -2173,7 +2202,34 @@
         updateWishBadge();
         renderWishFilterButtons();
         renderAdminWishList();
-        showToast('확인 완료 및 답변이 저장되었습니다.');
+        showToast(adminReply ? '관리자 답변이 등록되었습니다.' : '확인 완료 처리되었습니다.');
+      } catch {
+        showToast('서버 통신 오류가 발생했습니다.', true);
+      }
+    }
+
+    async function deleteWishReply(wishId, replyId) {
+      if (!window.confirm('이 관리자 답변을 삭제하시겠습니까?')) return;
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'delete_wish_reply',
+            wishId,
+            replyId,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '답변 삭제 실패', true);
+          return;
+        }
+        allWishes = data.wishes || [];
+        updateWishBadge();
+        renderWishFilterButtons();
+        renderAdminWishList();
+        showToast('관리자 답변이 삭제되었습니다.');
       } catch {
         showToast('서버 통신 오류가 발생했습니다.', true);
       }

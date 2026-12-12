@@ -1080,11 +1080,52 @@ export default async function handler(req, res) {
       if (idx === -1) {
         return res.status(404).json({ error: '해당 소원 수리 내역을 찾을 수 없습니다.' });
       }
+      const prev = wishes[idx];
+      const existingReplies = Array.isArray(prev.replies)
+        ? [...prev.replies]
+        : prev.adminReply
+        ? [{ id: `reply_legacy_${prev.id}`, content: prev.adminReply, createdAt: prev.repliedAt || '' }]
+        : [];
+
+      const trimmedReply = String(adminReply || '').trim().slice(0, 5000);
+      const nowStr = `${nowKst.dateStr} ${nowKst.timeStr}`;
+      if (trimmedReply) {
+        existingReplies.push({
+          id: `reply_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          content: trimmedReply,
+          createdAt: nowStr,
+        });
+      }
+
       wishes[idx] = {
-        ...wishes[idx],
+        ...prev,
         status: status || 'CHECKED',
-        adminReply: String(adminReply ?? wishes[idx].adminReply ?? '').trim().slice(0, 5000),
-        repliedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
+        replies: existingReplies,
+        adminReply: existingReplies.length > 0 ? existingReplies[existingReplies.length - 1].content : '',
+        repliedAt: nowStr,
+      };
+      await kvSet('ssg_att:wishes', wishes);
+      return res.status(200).json({ ok: true, wishes });
+    }
+
+    if (action === 'delete_wish_reply') {
+      const { wishId, replyId } = body;
+      const wishes = (await kvGet('ssg_att:wishes')) || [];
+      const idx = wishes.findIndex((w) => w.id === wishId);
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 소원 수리 내역을 찾을 수 없습니다.' });
+      }
+      const prev = wishes[idx];
+      const existingReplies = Array.isArray(prev.replies)
+        ? [...prev.replies]
+        : prev.adminReply
+        ? [{ id: `reply_legacy_${prev.id}`, content: prev.adminReply, createdAt: prev.repliedAt || '' }]
+        : [];
+      const nextReplies = existingReplies.filter((r) => r.id !== replyId);
+      wishes[idx] = {
+        ...prev,
+        replies: nextReplies,
+        adminReply: nextReplies.length > 0 ? nextReplies[nextReplies.length - 1].content : '',
       };
       await kvSet('ssg_att:wishes', wishes);
       return res.status(200).json({ ok: true, wishes });

@@ -1084,12 +1084,28 @@
             const badge = isChecked
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">관리자 확인 완료</span>`
               : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">접수됨 (확인 대기)</span>`;
-            const replyBox = w.adminReply
-              ? `<div class="mt-2 pt-2 border-t border-slate-200 text-xs text-sky-900 bg-sky-50/70 rounded-lg p-2.5">
-                  <div class="font-bold text-[11px] text-sky-700 mb-0.5">관리자 답변 (${w.repliedAt || ''})</div>
-                  <div class="whitespace-pre-wrap">${escapeHtml(w.adminReply)}</div>
-                 </div>`
-              : '';
+            const replies = Array.isArray(w.replies)
+              ? w.replies
+              : w.adminReply
+              ? [{ id: 'legacy', content: w.adminReply, createdAt: w.repliedAt || '' }]
+              : [];
+            const replyBox =
+              replies.length > 0
+                ? `<div class="mt-2.5 pt-2.5 border-t border-slate-200 space-y-2">
+                    ${replies
+                      .map(
+                        (rep) => `
+                      <div class="text-xs text-sky-900 bg-sky-50/70 border border-sky-200/70 rounded-lg p-2.5">
+                        <div class="flex items-center justify-between gap-2 mb-0.5">
+                          <span class="font-bold text-[11px] text-sky-700">💬 관리자 답변</span>
+                          <span class="font-mono text-[10px] text-slate-400">${escapeHtml(rep.createdAt || '')}</span>
+                        </div>
+                        <div class="whitespace-pre-wrap leading-relaxed">${escapeHtml(rep.content)}</div>
+                      </div>`
+                      )
+                      .join('')}
+                   </div>`
+                : '';
             return `
               <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/60 text-xs">
                 <div class="flex items-center justify-between gap-2 mb-1.5">
