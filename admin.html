@@ -98,6 +98,8 @@
           <input
             id="pinConfirmInput"
             type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
             required
             placeholder="비밀번호 입력"
             class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-center text-lg tracking-widest font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
@@ -316,18 +318,18 @@
   </div>
 
   <!-- 관리자 전용 면담 일지 모달 (열람·삭제 시 비밀번호 1441 확인) -->
-  <div id="interviewModal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
-      <div class="header-bright px-5 py-4 flex items-center justify-between gap-2 shrink-0">
+  <div id="interviewModal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-2.5 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="header-bright px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-2 shrink-0">
         <div class="min-w-0">
-          <h3 class="text-base font-extrabold text-slate-900">📋 면담 일지 <span class="text-[11px] font-bold text-rose-600 ml-1">🔒 관리자 전용</span></h3>
-          <p id="interviewTargetSubtitle" class="text-xs font-semibold text-slate-500 mt-0.5 truncate">-</p>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">📋 면담 일지 <span class="text-[10px] sm:text-[11px] font-bold text-rose-600 ml-1">🔒 관리자 전용</span></h3>
+          <p id="interviewTargetSubtitle" class="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5 truncate">-</p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onclick="downloadInterviewExcel()"
-            class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-all"
+            class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-[11px] sm:text-xs font-bold transition-all"
           >
             📥 엑셀
           </button>
@@ -335,19 +337,19 @@
         </div>
       </div>
 
-      <div class="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
+      <div class="p-3.5 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
         <!-- 면담 작성 / 수정 폼 -->
-        <form id="interviewForm" onsubmit="saveInterviewLog(event)" class="bg-slate-50/90 border border-slate-200 rounded-2xl p-4 space-y-3">
+        <form id="interviewForm" onsubmit="saveInterviewLog(event)" class="bg-slate-50/90 border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
           <input type="hidden" id="interviewEditLogId" value="" />
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <span id="interviewFormHeading" class="text-xs font-extrabold text-slate-800">✍️ 새 면담 일지 작성</span>
-            <div class="flex items-center gap-2">
-              <label for="interviewDateInput" class="text-[11px] font-bold text-slate-600">면담 날짜</label>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <label for="interviewDateInput" class="text-[11px] font-bold text-slate-600 shrink-0">면담 날짜</label>
               <input
                 id="interviewDateInput"
                 type="date"
                 required
-                class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                class="flex-1 sm:flex-none border border-slate-300 rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
           </div>
@@ -368,14 +370,14 @@
                 id="btnCancelInterviewEdit"
                 type="button"
                 onclick="resetInterviewForm()"
-                class="hidden px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all"
+                class="hidden px-3.5 py-2.5 sm:py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all"
               >
                 수정 취소
               </button>
               <button
                 id="btnSubmitInterview"
                 type="submit"
-                class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all"
+                class="px-4 py-2.5 sm:py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all"
               >
                 면담 일지 저장
               </button>
@@ -715,7 +717,7 @@
       </div>
 
       <!-- 상담사 등록/수정 폼 -->
-      <form id="empEditForm" onsubmit="saveEmployee(event)" class="mt-6 bg-slate-50/90 border border-slate-200 rounded-2xl p-6 hidden">
+      <form id="empEditForm" onsubmit="saveEmployee(event)" class="mt-5 sm:mt-6 bg-slate-50/90 border border-slate-200 rounded-2xl p-4 sm:p-6 hidden">
         <h4 id="empFormTitle" class="font-extrabold text-slate-900 mb-4">상담사 등록</h4>
         <input type="hidden" id="empOriginalId" value="" />
         <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -1816,33 +1818,33 @@
             .map((emp) => {
               const isLocked = Boolean(emp.lockToken);
               const badgeHtml = isResignedView
-                ? `<span ondblclick="openResignedDateModal('${emp.empId}', '${emp.name}', '${emp.resignedAt || ''}')" title="더블클릭하여 퇴사일 수정" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 hover:bg-sky-50 text-slate-600 border border-slate-200 font-mono cursor-pointer select-none">퇴사 ${emp.resignedAt ? emp.resignedAt.replace(/-/g, '/') : ''}</span>`
+                ? `<button type="button" onclick="openResignedDateModal('${emp.empId}', '${emp.name}', '${emp.resignedAt || ''}')" title="눌러서 퇴사일 수정" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 active:bg-sky-100 text-slate-700 border border-slate-200 font-mono">퇴사 ${emp.resignedAt ? emp.resignedAt.replace(/-/g, '/') : ''} ✏️</button>`
                 : isLocked
                 ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 고정됨</span>'
                 : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>';
 
               const buttonsHtml = isResignedView
                 ? `
-                  <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                    <button type="button" onclick="viewResignedStats('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">근태 조회</button>
-                    <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">소원 수리</button>
-                    <button type="button" onclick="openInterviewModal('${emp.empId}')" class="py-2 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold">면담 일지</button>
-                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
+                  <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100">
+                    <button type="button" onclick="viewResignedStats('${emp.empId}')" class="py-2.5 rounded-xl bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold">근태 조회</button>
+                    <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="py-2.5 rounded-xl bg-indigo-50 active:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold">소원 수리</button>
+                    <button type="button" onclick="openInterviewModal('${emp.empId}')" class="py-2.5 rounded-xl bg-violet-50 active:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold">면담 일지</button>
+                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="py-2.5 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
                   </div>
                 `
                 : `
-                  <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                    <button type="button" onclick="openInterviewModal('${emp.empId}')" class="py-2 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold">면담 일지</button>
-                    <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
-                    <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
-                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', false)" class="py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
+                  <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100">
+                    <button type="button" onclick="openInterviewModal('${emp.empId}')" class="py-2.5 rounded-xl bg-violet-50 active:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold">면담 일지</button>
+                    <button type="button" onclick="openEmpForm('${emp.empId}')" class="py-2.5 rounded-xl bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold">수정</button>
+                    <button type="button" onclick="resetEmployeeLock('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2.5 rounded-xl bg-amber-50 active:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold">설정 초기화</button>
+                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', false)" class="py-2.5 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
                   </div>
                 `;
 
               return `
-                <div class="border border-slate-200 rounded-2xl p-4 bg-white shadow-2xs space-y-3">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
+                <div class="border border-slate-200 rounded-2xl p-3.5 bg-white shadow-2xs space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
                       <span class="font-extrabold text-base text-slate-900">${emp.name}</span>
                       <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">No. ${emp.seatNo}</span>
                       <span class="px-2 py-0.5 rounded-md text-xs font-bold ${
@@ -1853,7 +1855,10 @@
                     </div>
                     ${badgeHtml}
                   </div>
-                  <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · 입사일: ${emp.hireDate ? emp.hireDate.replace(/-/g, '/') : '-'}</div>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 font-mono">
+                    <span>ID: ${emp.empId}</span>
+                    <span>입사일: ${emp.hireDate ? emp.hireDate.replace(/-/g, '/') : '-'}</span>
+                  </div>
                   ${buttonsHtml}
                 </div>
               `;
@@ -2241,24 +2246,28 @@
             : '';
 
           return `
-            <div class="border ${isChecked ? 'border-slate-200 bg-white' : 'border-rose-200 bg-rose-50/20'} rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                  ${statusBadge}
-                  ${resignedTag}
-                  <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">No. ${escapeHtml(w.seatNo)}</span>
-                  <span class="font-extrabold text-sm text-slate-900">${escapeHtml(w.empName)}</span>
-                  <span class="font-mono text-slate-500">(${escapeHtml(w.empId)})</span>
-                  <span class="text-slate-300">|</span>
-                  <span class="font-mono text-slate-500">${escapeHtml(w.createdDate)} ${escapeHtml(w.createdTime)}</span>
+            <div class="border ${isChecked ? 'border-slate-200 bg-white' : 'border-rose-200 bg-rose-50/20'} rounded-2xl p-3.5 sm:p-5 shadow-2xs space-y-3">
+              <div class="pb-2.5 border-b border-slate-100 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    ${statusBadge}
+                    ${resignedTag}
+                    <span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold">No. ${escapeHtml(w.seatNo)}</span>
+                    <span class="font-extrabold text-sm text-slate-900">${escapeHtml(w.empName)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onclick="deleteWish('${w.id}', '${escapeHtml(w.empName)}')"
+                    class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold shrink-0 transition-all"
+                  >
+                    삭제
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onclick="deleteWish('${w.id}', '${escapeHtml(w.empName)}')"
-                  class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all"
-                >
-                  삭제
-                </button>
+                <div class="text-[11px] font-mono text-slate-500 flex flex-wrap items-center gap-x-2">
+                  <span>ID: ${escapeHtml(w.empId)}</span>
+                  <span class="text-slate-300">|</span>
+                  <span>${escapeHtml(w.createdDate)} ${escapeHtml(w.createdTime)}</span>
+                </div>
               </div>
 
               <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed px-1">${escapeHtml(w.content)}</div>
@@ -2298,12 +2307,12 @@
                   value=""
                   onkeydown="if(event.key==='Enter'){ event.preventDefault(); saveWishReply('${w.id}'); }"
                   placeholder="관리자 답변을 입력해 주세요. (비워두고 누르면 확인 완료 처리)"
-                  class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 sm:py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 <button
                   type="button"
                   onclick="saveWishReply('${w.id}')"
-                  class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-2xs shrink-0 transition-all"
+                  class="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-2xs shrink-0 transition-all"
                 >
                   확인 완료 / 답변 등록
                 </button>
