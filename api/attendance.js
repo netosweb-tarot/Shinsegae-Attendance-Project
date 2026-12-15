@@ -5,13 +5,22 @@ import os from 'node:os';
 
 // Initial 6 employees from PPTX & XLSX
 const DEFAULT_EMPLOYEES = [
-  { empId: '25120101', name: '홍성진', department: '신세계 주차통합센터', seatNo: '2005', shiftType: '오전' },
-  { empId: '25120102', name: '박정현', department: '신세계 주차통합센터', seatNo: '2008', shiftType: '오전' },
-  { empId: '25120104', name: '김재혁', department: '신세계 주차통합센터', seatNo: '2004', shiftType: '오전' },
-  { empId: '26072201', name: '장새아', department: '신세계 주차통합센터', seatNo: '2003', shiftType: '석간' },
-  { empId: '26102001', name: '김상희', department: '신세계 주차통합센터', seatNo: '2001', shiftType: '석간' },
-  { empId: '26110201', name: '장혜선', department: '신세계 주차통합센터', seatNo: '2002', shiftType: '석간' },
+  { empId: '25120101', name: '홍성진', department: '신세계 주차통합센터', seatNo: '2005', shiftType: '오전', hireDate: '2025-12-01' },
+  { empId: '25120102', name: '박정현', department: '신세계 주차통합센터', seatNo: '2008', shiftType: '오전', hireDate: '2025-12-01' },
+  { empId: '25120104', name: '김재혁', department: '신세계 주차통합센터', seatNo: '2004', shiftType: '오전', hireDate: '2025-12-01' },
+  { empId: '26072201', name: '장새아', department: '신세계 주차통합센터', seatNo: '2003', shiftType: '석간', hireDate: '2026-07-22' },
+  { empId: '26102001', name: '김상희', department: '신세계 주차통합센터', seatNo: '2001', shiftType: '석간', hireDate: '2026-10-20' },
+  { empId: '26110201', name: '장혜선', department: '신세계 주차통합센터', seatNo: '2002', shiftType: '석간', hireDate: '2026-11-02' },
 ];
+
+const DEFAULT_HIRE_DATE_BY_NAME = {
+  홍성진: '2025-12-01',
+  박정현: '2025-12-01',
+  김재혁: '2025-12-01',
+  장새아: '2026-07-22',
+  김상희: '2026-10-20',
+  장혜선: '2026-11-02',
+};
 
 const DEFAULT_ADMIN_PIN = '1440';
 const DESTRUCTIVE_ACTION_PIN = '1441';
@@ -339,6 +348,18 @@ async function getEmployees() {
   let emps = await kvGet('ssg_att:employees');
   if (!Array.isArray(emps) || emps.length === 0) {
     emps = DEFAULT_EMPLOYEES;
+    await kvSet('ssg_att:employees', emps);
+    return emps;
+  }
+  let changed = false;
+  emps = emps.map((e) => {
+    if (!e.hireDate && DEFAULT_HIRE_DATE_BY_NAME[e.name]) {
+      changed = true;
+      return { ...e, hireDate: DEFAULT_HIRE_DATE_BY_NAME[e.name] };
+    }
+    return e;
+  });
+  if (changed) {
     await kvSet('ssg_att:employees', emps);
   }
   return emps;
@@ -709,6 +730,7 @@ export default async function handler(req, res) {
             : employee.shiftType === '오전'
             ? '오전'
             : existingBySeat?.shiftType || '오전',
+        hireDate: String(employee.hireDate || existingBySeat?.hireDate || DEFAULT_HIRE_DATE_BY_NAME[String(employee.name).trim()] || '').trim(),
         lockToken: newLockToken,
         lockedAt: new Date().toISOString(),
       };
@@ -771,6 +793,7 @@ export default async function handler(req, res) {
           department: String(employee.department || existingBySeat?.department || '신세계 주차통합센터').trim(),
           seatNo: seatNoStr,
           shiftType: employee.shiftType === '석간' ? '석간' : employee.shiftType === '오전' ? '오전' : existingBySeat?.shiftType || '오전',
+          hireDate: String(employee.hireDate || existingBySeat?.hireDate || DEFAULT_HIRE_DATE_BY_NAME[String(employee.name).trim()] || '').trim(),
           lockToken: existingBySeat?.lockToken || '',
           lockedAt: existingBySeat?.lockedAt || '',
           status: 'ACTIVE',
@@ -800,6 +823,10 @@ export default async function handler(req, res) {
           name: String(employee.name).trim(),
           seatNo: seatNoStr,
           shiftType: employee.shiftType === '석간' ? '석간' : employee.shiftType === '오전' ? '오전' : prev.shiftType || '오전',
+          hireDate:
+            employee.hireDate !== undefined
+              ? String(employee.hireDate || '').trim()
+              : prev.hireDate || '',
         };
       } else {
         const cleanEmp = {
@@ -811,6 +838,7 @@ export default async function handler(req, res) {
           department: '신세계 주차통합센터',
           seatNo: seatNoStr,
           shiftType: employee.shiftType === '석간' ? '석간' : '오전',
+          hireDate: String(employee.hireDate || '').trim(),
           lockToken: '',
           lockedAt: '',
           status: 'ACTIVE',

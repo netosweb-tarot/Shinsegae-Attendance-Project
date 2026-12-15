@@ -670,6 +670,7 @@
               <th class="border-r border-slate-200 py-3 px-3">상담사 ID</th>
               <th class="border-r border-slate-200 py-3 px-3">상담사명</th>
               <th class="border-r border-slate-200 py-3 px-3">소속</th>
+              <th class="border-r border-slate-200 py-3 px-3">입사일</th>
               <th class="border-r border-slate-200 py-3 px-3">No.</th>
               <th class="border-r border-slate-200 py-3 px-3">근무분류</th>
               <th id="empColStatusHead" class="border-r border-slate-200 py-3 px-3">PC 설정 상태</th>
@@ -684,7 +685,7 @@
       <form id="empEditForm" onsubmit="saveEmployee(event)" class="mt-6 bg-slate-50/90 border border-slate-200 rounded-2xl p-6 hidden">
         <h4 id="empFormTitle" class="font-extrabold text-slate-900 mb-4">상담사 등록</h4>
         <input type="hidden" id="empOriginalId" value="" />
-        <div class="grid grid-cols-1 sm:grid-cols-5 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">상담사 ID</label>
             <input id="formEmpId" type="text" required placeholder="예: 25120101" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
@@ -696,6 +697,10 @@
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">소속</label>
             <input id="formEmpDept" type="text" value="신세계 주차통합센터" readonly class="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-sm bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">입사일자</label>
+            <input id="formEmpHireDate" type="date" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">No.</label>
@@ -1708,7 +1713,7 @@
       const tbody = document.getElementById('empManageTableBody');
 
       if (targetList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-sm text-slate-400">${
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400">${
           isResignedView ? '퇴사 처리된 상담사가 없습니다.' : '등록된 재직 상담사가 없습니다.'
         }</td></tr>`;
       } else {
@@ -1747,6 +1752,7 @@
           <td class="border-r border-slate-200 py-3 px-3 font-mono font-semibold text-slate-700">${emp.empId}</td>
           <td class="border-r border-slate-200 py-3 px-3 font-bold text-slate-900">${emp.name}</td>
           <td class="border-r border-slate-200 py-3 px-3 text-slate-600">${emp.department}</td>
+          <td class="border-r border-slate-200 py-3 px-3 font-mono text-xs text-slate-600">${emp.hireDate ? emp.hireDate.replace(/-/g, '/') : '-'}</td>
           <td class="border-r border-slate-200 py-3 px-3">
             <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold text-xs">${emp.seatNo}</span>
           </td>
@@ -1814,7 +1820,7 @@
                     </div>
                     ${badgeHtml}
                   </div>
-                  <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · ${emp.department}</div>
+                  <div class="text-xs text-slate-500 font-mono">ID: ${emp.empId} · 입사일: ${emp.hireDate ? emp.hireDate.replace(/-/g, '/') : '-'}</div>
                   ${buttonsHtml}
                 </div>
               `;
@@ -1933,6 +1939,7 @@
         idInput.className = 'w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500';
         document.getElementById('formEmpName').value = '';
         document.getElementById('formEmpDept').value = '신세계 주차통합센터';
+        document.getElementById('formEmpHireDate').value = todayDate || '';
         document.getElementById('formEmpSeat').value = '';
         document.getElementById('formEmpShift').value = '오전';
         if (resignBtn) resignBtn.classList.add('hidden');
@@ -1946,6 +1953,7 @@
         idInput.className = 'w-full border border-slate-200 rounded-xl px-3.5 py-2 text-sm bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none';
         document.getElementById('formEmpName').value = emp.name;
         document.getElementById('formEmpDept').value = emp.department || '신세계 주차통합센터';
+        document.getElementById('formEmpHireDate').value = emp.hireDate || '';
         document.getElementById('formEmpSeat').value = emp.seatNo;
         document.getElementById('formEmpShift').value = emp.shiftType;
         if (resignBtn) {
@@ -2011,6 +2019,7 @@
         empId: document.getElementById('formEmpId').value.trim(),
         name: document.getElementById('formEmpName').value.trim(),
         department: document.getElementById('formEmpDept').value.trim(),
+        hireDate: document.getElementById('formEmpHireDate').value.trim(),
         seatNo: document.getElementById('formEmpSeat').value.trim(),
         shiftType: document.getElementById('formEmpShift').value,
       };
