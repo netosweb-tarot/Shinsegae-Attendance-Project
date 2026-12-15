@@ -400,6 +400,39 @@
     </div>
   </div>
 
+  <!-- 퇴사일 수정 모달 (퇴사자 명단에서 퇴사일 더블클릭 시 표시) -->
+  <div id="resignedDateModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4" onclick="if(event.target===this) closeResignedDateModal()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xs overflow-hidden border border-slate-200">
+      <div class="header-bright px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">📅 퇴사일 수정</h3>
+          <p id="resignedDateEmpLabel" class="text-[11px] font-semibold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeResignedDateModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+      <form onsubmit="submitResignedDateEdit(event)" class="p-5 space-y-4">
+        <input type="hidden" id="resignedDateEmpId" value="" />
+        <div>
+          <label for="resignedDateInput" class="block text-xs font-bold text-slate-600 mb-1.5">퇴사 일자</label>
+          <input
+            id="resignedDateInput"
+            type="date"
+            required
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeResignedDateModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all">
+            취소
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-all">
+            저장
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- 전체 대시보드 래퍼 -->
   <div class="w-full max-w-6xl space-y-4 sm:space-y-6">
     
@@ -1721,7 +1754,7 @@
           .map((emp) => {
             const isLocked = Boolean(emp.lockToken);
             const statusCell = isResignedView
-              ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 font-mono">${emp.resignedAt || '퇴사'}</span>`
+              ? `<span ondblclick="openResignedDateModal('${emp.empId}', '${emp.name}', '${emp.resignedAt || ''}')" title="더블클릭하여 퇴사일을 수정할 수 있습니다." class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 text-slate-600 border border-slate-200 font-mono cursor-pointer select-none transition-all">${emp.resignedAt ? emp.resignedAt.replace(/-/g, '/') : '퇴사'}</span>`
               : isLocked
               ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 PC 고정됨</span>'
               : '<span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정 (입력 대기)</span>';
@@ -1783,7 +1816,7 @@
             .map((emp) => {
               const isLocked = Boolean(emp.lockToken);
               const badgeHtml = isResignedView
-                ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 font-mono">퇴사 ${emp.resignedAt || ''}</span>`
+                ? `<span ondblclick="openResignedDateModal('${emp.empId}', '${emp.name}', '${emp.resignedAt || ''}')" title="더블클릭하여 퇴사일 수정" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 hover:bg-sky-50 text-slate-600 border border-slate-200 font-mono cursor-pointer select-none">퇴사 ${emp.resignedAt ? emp.resignedAt.replace(/-/g, '/') : ''}</span>`
                 : isLocked
                 ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🔒 고정됨</span>'
                 : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">미설정</span>';
@@ -3209,6 +3242,55 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    function openResignedDateModal(empId, name, currentResignedAt) {
+      document.getElementById('resignedDateEmpId').value = empId;
+      document.getElementById('resignedDateEmpLabel').textContent = `${name} (${empId})`;
+      document.getElementById('resignedDateInput').value = currentResignedAt || todayDate || '';
+      const modal = document.getElementById('resignedDateModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('resignedDateInput').focus(), 40);
+    }
+
+    function closeResignedDateModal() {
+      const modal = document.getElementById('resignedDateModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function submitResignedDateEdit(e) {
+      e.preventDefault();
+      const empId = document.getElementById('resignedDateEmpId').value;
+      const resignedAt = document.getElementById('resignedDateInput').value;
+      if (!empId || !resignedAt) {
+        showToast('퇴사일을 선택해 주세요.', true);
+        return;
+      }
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'update_resigned_date',
+            empId,
+            resignedAt,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '퇴사일 수정 실패', true);
+          return;
+        }
+        employees = data.employees || [];
+        closeResignedDateModal();
+        renderEmpManageTable();
+        renderEmpFilterButtons();
+        showToast(`퇴사일이 ${resignedAt.replace(/-/g, '/')}로 수정되었습니다.`);
+      } catch {
+        showToast('퇴사일 수정 중 서버 오류가 발생했습니다.', true);
+      }
     }
 
     initAdmin();

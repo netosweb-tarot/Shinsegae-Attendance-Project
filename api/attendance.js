@@ -878,6 +878,29 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, employees });
     }
 
+    if (action === 'update_resigned_date') {
+      const { empId, resignedAt } = body;
+      const targetEmpId = String(empId || '').trim();
+      const targetDate = String(resignedAt || '').trim();
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        return res.status(400).json({ error: '올바른 퇴사일(YYYY-MM-DD)을 선택해 주세요.' });
+      }
+      const employees = await getEmployees();
+      const idx = employees.findIndex((e) => e.empId === targetEmpId);
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
+      }
+      employees[idx] = {
+        ...employees[idx],
+        resignedAt: targetDate,
+      };
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({ ok: true, employees });
+    }
+
     if (action === 'delete_employee') {
       const { empId, confirmPin } = body;
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
