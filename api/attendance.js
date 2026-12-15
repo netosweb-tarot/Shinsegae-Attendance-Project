@@ -881,6 +881,9 @@ export default async function handler(req, res) {
         await kvSet('ssg_att:wishes', filteredWishes);
       }
 
+      // 해당 상담사의 면담 일지도 함께 완전 삭제
+      await kvDel(`ssg_att:interviews:${targetEmpId}`);
+
       return res.status(200).json({ ok: true, employees, deletedAttendanceCount: deletedCount });
     }
 
@@ -1140,6 +1143,95 @@ export default async function handler(req, res) {
       wishes = wishes.filter((w) => w.id !== wishId);
       await kvSet('ssg_att:wishes', wishes);
       return res.status(200).json({ ok: true, wishes });
+    }
+
+    // 9. 관리자 전용 상담사 면담 일지 (열람·저장·삭제 모두 비밀번호 1441 확인)
+    if (action === 'list_interviews') {
+      const { empId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '열람 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetEmpId = String(empId || '').trim();
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      const logs = (await kvGet(`ssg_att:interviews:${targetEmpId}`)) || [];
+      const sorted = Array.isArray(logs)
+        ? [...logs].sort((a, b) => {
+            const cmpDate = String(b.date || '').localeCompare(String(a.date || ''));
+            if (cmpDate !== 0) return cmpDate;
+            return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+          })
+        : [];
+      return res.status(200).json({ ok: true, logs: sorted });
+    }
+
+    if (action === 'save_interview') {
+      const { empId, date, content, logId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetEmpId = String(empId || '').trim();
+      const targetDate = String(date || nowKst.dateStr).trim();
+      const trimmedContent = String(content || '').trim().slice(0, 5000);
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        return res.status(400).json({ error: '올바른 면담 날짜를 선택해 주세요.' });
+      }
+      if (!trimmedContent) {
+        return res.status(400).json({ error: '면담 내용을 입력해 주세요.' });
+      }
+
+      const key = `ssg_att:interviews:${targetEmpId}`;
+      const logs = (await kvGet(key)) || [];
+      const list = Array.isArray(logs) ? [...logs] : [];
+      const nowStr = `${nowKst.dateStr} ${nowKst.timeStr}`;
+
+      if (logId) {
+        const idx = list.findIndex((item) => item.id === logId);
+        if (idx === -1) {
+          return res.status(404).json({ error: '수정할 면담 일지를 찾을 수 없습니다.' });
+        }
+        list[idx] = {
+          ...list[idx],
+          date: targetDate,
+          content: trimmedContent,
+          updatedAt: nowStr,
+        };
+      } else {
+        list.unshift({
+          id: `intv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          empId: targetEmpId,
+          date: targetDate,
+          content: trimmedContent,
+          createdAt: nowStr,
+          updatedAt: '',
+        });
+      }
+
+      list.sort((a, b) => {
+        const cmpDate = String(b.date || '').localeCompare(String(a.date || ''));
+        if (cmpDate !== 0) return cmpDate;
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
+
+      await kvSet(key, list);
+      return res.status(200).json({ ok: true, logs: list });
+    }
+
+    if (action === 'delete_interview') {
+      const { empId, logId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetEmpId = String(empId || '').trim();
+      const key = `ssg_att:interviews:${targetEmpId}`;
+      const logs = (await kvGet(key)) || [];
+      const nextLogs = Array.isArray(logs) ? logs.filter((item) => item.id !== logId) : [];
+      await kvSet(key, nextLogs);
+      return res.status(200).json({ ok: true, logs: nextLogs });
     }
 
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });
