@@ -2,13 +2,20 @@ import { handleUpload } from '@vercel/blob/client';
 
 const DESTRUCTIVE_ACTION_PIN = '1441';
 
+function getBlobToken() {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN.trim();
+  const entry = Object.entries(process.env).find(([k, v]) => k.endsWith('_READ_WRITE_TOKEN') && String(v || '').trim());
+  return entry ? String(entry[1]).trim() : '';
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return res.status(500).json({ error: 'Vercel Blob 스토리지(BLOB_READ_WRITE_TOKEN)가 연결되어 있지 않습니다.' });
+  const blobToken = getBlobToken();
+  if (!blobToken) {
+    return res.status(500).json({ error: 'Vercel Blob 스토리지(BLOB_READ_WRITE_TOKEN)가 현재 프로젝트에 연결되어 있지 않습니다.' });
   }
 
   try {
@@ -22,6 +29,7 @@ export default async function handler(req, res) {
     });
 
     const jsonResponse = await handleUpload({
+      token: blobToken,
       body,
       request: webRequest,
       onBeforeGenerateToken: async (_pathname, clientPayload) => {

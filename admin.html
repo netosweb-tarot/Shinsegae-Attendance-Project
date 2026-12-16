@@ -3240,17 +3240,27 @@
         return;
       }
       el.innerHTML = draftInterviewAttachments
-        .map(
-          (att, idx) => `
-          <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-            <a href="${escapeHtml(att.url)}" target="_blank" rel="noopener noreferrer" class="truncate text-sky-700 hover:underline font-semibold">
-              ${isAudioAttachment(att) ? '🎵' : isImageAttachment(att) ? '🖼️' : '📎'} ${escapeHtml(att.name)}
-              ${att.size ? `<span class="text-[11px] text-slate-400 font-mono ml-1">(${formatFileSize(att.size)})</span>` : ''}
-            </a>
-            <button type="button" onclick="removeDraftAttachment(${idx})" class="text-rose-500 hover:text-rose-700 font-bold text-xs shrink-0 px-1">✕</button>
-          </div>
-        `
-        )
+        .map((att, idx) => {
+          const safeUrl = escapeHtml(att.url);
+          const safeName = escapeHtml(att.name);
+          const jsUrl = String(att.url || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const jsName = String(att.name || '이미지').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const thumbHtml = isImageAttachment(att)
+            ? `<img src="${safeUrl}" alt="${safeName}" onclick="openImageLightbox('${jsUrl}', '${jsName}')" class="w-10 h-10 rounded-lg object-cover border border-slate-200 cursor-pointer shrink-0 bg-slate-100" />`
+            : '';
+          return `
+            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                ${thumbHtml}
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="truncate text-sky-700 hover:underline font-semibold">
+                  ${isAudioAttachment(att) ? '🎵' : isImageAttachment(att) ? '🖼️' : '📎'} ${safeName}
+                  ${att.size ? `<span class="text-[11px] text-slate-400 font-mono ml-1">(${formatFileSize(att.size)})</span>` : ''}
+                </a>
+              </div>
+              <button type="button" onclick="removeDraftAttachment(${idx})" class="text-rose-500 hover:text-rose-700 font-bold text-xs shrink-0 px-1.5">✕</button>
+            </div>
+          `;
+        })
         .join('');
     }
 

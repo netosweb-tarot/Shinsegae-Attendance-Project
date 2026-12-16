@@ -309,14 +309,21 @@ function isActiveEmp(emp) {
   return Boolean(emp && emp.status !== 'RESIGNED');
 }
 
+function getBlobToken() {
+  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN.trim();
+  const entry = Object.entries(process.env).find(([k, v]) => k.endsWith('_READ_WRITE_TOKEN') && String(v || '').trim());
+  return entry ? String(entry[1]).trim() : '';
+}
+
 async function deleteBlobUrls(urls) {
   const valid = (Array.isArray(urls) ? urls : [])
     .map((u) => String(u || '').trim())
     .filter((u) => u.startsWith('https://'));
-  if (valid.length === 0 || !process.env.BLOB_READ_WRITE_TOKEN) return;
+  const blobToken = getBlobToken();
+  if (valid.length === 0 || !blobToken) return;
   try {
     const { del } = await import('@vercel/blob');
-    await del(valid);
+    await del(valid, { token: blobToken });
   } catch (err) {
     console.warn('Blob delete warning:', err?.message || err);
   }
