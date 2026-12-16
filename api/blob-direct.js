@@ -1,0 +1,58 @@
+import { put } from '@vercel/blob';
+
+const DESTRUCTIVE_ACTION_PIN = '1441';
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return res.status(500).json({ error: 'Vercel Blob 스토리지(BLOB_READ_WRITE_TOKEN)가 연결되어 있지 않습니다.' });
+  }
+
+  try {
+    const confirmPin = String(req.headers['x-confirm-pin'] || '').trim();
+    if (confirmPin !== DESTRUCTIVE_ACTION_PIN) {
+      return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+    }
+
+    const empId = String(req.query?.empId || 'common').replace(/[^a-zA-Z0-9_-]/g, '');
+    const rawName = String(req.query?.filename || 'file');
+    const safeName = rawName.replace(/[^\w.\-가-힣() ]+/g, '_').slice(0, 120) || 'file';
+    const contentType = String(req.headers['content-type'] || 'application/octet-stream');
+
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const buffer = Buffer.concat(chunks);
+    if (!buffer || buffer.length === 0) {
+      return res.status(400).json({ error: '업로드할 파일 데이터가 비어 있습니다.' });
+    }
+
+    const pathname = `interviews/${empId}/${Date.now()}_${safeName}`;
+    const blob = await put(pathname, buffer, {
+      access: 'public',
+      addRandomSuffix: true,
+      contentType,
+    });
+
+    return res.status(200).json({
+      ok: true,
+      url: blob.url,
+      pathname: blob.pathname,
+      contentType: blob.contentType || contentType,
+      size: buffer.length,
+    });
+  } catch (err) {
+    console.error('Direct blob upload error:', err);
+    return res.status(500).json({ error: err?.message || '파일 업로드 중 서버 오류가 발생했습니다.' });
+  }
+}

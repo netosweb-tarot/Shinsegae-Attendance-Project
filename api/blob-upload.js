@@ -13,9 +13,17 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const host = req.headers?.host || 'shinsegae-attendance-project.vercel.app';
+    const proto = req.headers?.['x-forwarded-proto'] || 'https';
+    const webRequest = new Request(`${proto}://${host}${req.url || '/api/blob-upload'}`, {
+      method: 'POST',
+      headers: req.headers,
+      body: JSON.stringify(body),
+    });
+
     const jsonResponse = await handleUpload({
       body,
-      request: req,
+      request: webRequest,
       onBeforeGenerateToken: async (_pathname, clientPayload) => {
         let parsed = {};
         try {
@@ -27,21 +35,19 @@ export default async function handler(req, res) {
           throw new Error('관리자 확인 비밀번호가 일치하지 않습니다.');
         }
         return {
-          maximumSizeInBytes: 50 * 1024 * 1024, // 파일당 최대 50MB
+          maximumSizeInBytes: 50 * 1024 * 1024,
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({
             empId: parsed.empId || '',
           }),
         };
       },
-      onUploadCompleted: async () => {
-        // 첨부파일 메타데이터는 save_interview 액션에서 면담 일지와 함께 저장됩니다.
-      },
+      onUploadCompleted: async () => {},
     });
 
     return res.status(200).json(jsonResponse);
   } catch (error) {
     console.error('Blob upload error:', error);
-    return res.status(400).json({ error: error.message || '파일 업로드 처리 중 오류가 발생했습니다.' });
+    return res.status(400).json({ error: error?.message || '파일 업로드 처리 중 오류가 발생했습니다.' });
   }
 }

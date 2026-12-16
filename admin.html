@@ -519,6 +519,18 @@
     </div>
   </div>
 
+  <!-- 이미지 확대 보기 라이트박스 모달 -->
+  <div id="imageLightboxModal" class="fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-xs hidden flex-col items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeImageLightbox()">
+    <div class="w-full max-w-4xl flex items-center justify-between gap-3 mb-2.5 text-white">
+      <span id="imageLightboxTitle" class="text-xs sm:text-sm font-bold truncate">이미지 보기</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <a id="imageLightboxOpenOrig" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-all">원본 새창 ↗</a>
+        <button type="button" onclick="closeImageLightbox()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500 text-white text-xs font-bold transition-all">✕ 닫기</button>
+      </div>
+    </div>
+    <img id="imageLightboxImg" src="" alt="" class="max-w-full max-h-[82dvh] rounded-xl shadow-2xl object-contain bg-white/5" />
+  </div>
+
   <!-- 전체 대시보드 래퍼 -->
   <div class="w-full max-w-6xl space-y-4 sm:space-y-6">
     
@@ -3269,6 +3281,69 @@
       }
     }
 
+    function openImageLightbox(url, name) {
+      const modal = document.getElementById('imageLightboxModal');
+      const img = document.getElementById('imageLightboxImg');
+      const title = document.getElementById('imageLightboxTitle');
+      const origLink = document.getElementById('imageLightboxOpenOrig');
+      if (!modal || !img) return;
+      img.src = url;
+      img.alt = name || '첨부 이미지';
+      if (title) title.textContent = name || '첨부 이미지';
+      if (origLink) origLink.href = url;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeImageLightbox() {
+      const modal = document.getElementById('imageLightboxModal');
+      const img = document.getElementById('imageLightboxImg');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      if (img) img.src = '';
+    }
+
+    async function compressImageIfNeeded(file) {
+      if (!file || !String(file.type || '').startsWith('image/') || file.size <= 2.5 * 1024 * 1024) {
+        return file;
+      }
+      return new Promise((resolve) => {
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          const maxDim = 1920;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) return resolve(file);
+              const compressed = new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
+              resolve(compressed.size < file.size ? compressed : file);
+            },
+            'image/jpeg',
+            0.85
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+        };
+        img.src = objectUrl;
+      });
+    }
+
     async function handleInterviewFileSelect(event) {
       const files = Array.from(event.target.files || []);
       event.target.value = '';
@@ -3295,40 +3370,69 @@
       if (submitBtn) submitBtn.disabled = true;
 
       try {
-        if (!cachedBlobUploadFn) {
-          if (statusEl) statusEl.textContent = '업로드 모듈 준비 중...';
-          const mod = await import('https://esm.sh/@vercel/blob@0.27.3/client');
-          cachedBlobUploadFn = mod.upload;
-        }
-
         for (let i = 0; i < targetFiles.length; i++) {
-          const file = targetFiles[i];
+          const origFile = targetFiles[i];
+          const file = await compressImageIfNeeded(origFile);
           if (statusEl) {
-            statusEl.textContent = `업로드 중... (${i + 1}/${targetFiles.length}) ${file.name}`;
+            statusEl.textContent = `업로드 중... (${i + 1}/${targetFiles.length}) ${origFile.name}`;
             statusEl.className = 'text-[11px] font-bold text-sky-600';
           }
-          const safeName = file.name.replace(/[^\w.\-가-힣() ]+/g, '_');
-          const pathname = `interviews/${activeInterviewEmp.empId}/${Date.now()}_${safeName}`;
-          const blob = await cachedBlobUploadFn(pathname, file, {
-            access: 'public',
-            handleUploadUrl: '/api/blob-upload',
-            clientPayload: JSON.stringify({
-              confirmPin: activeInterviewPin,
+
+          let uploadedUrl = '';
+          let uploadedType = file.type || '';
+
+          if (file.size <= 4.2 * 1024 * 1024) {
+            // 4.2MB 이하: 외부 CDN 없이 서버 직접 스트림 업로드 (100% 안정적)
+            const qs = new URLSearchParams({
               empId: activeInterviewEmp.empId,
-            }),
-          });
+              filename: origFile.name,
+            });
+            const resp = await fetch(`/api/blob-direct?${qs.toString()}`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': file.type || 'application/octet-stream',
+                'x-confirm-pin': activeInterviewPin,
+              },
+              body: file,
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok || !data.url) {
+              throw new Error(data.error || `파일 업로드 실패 (${resp.status})`);
+            }
+            uploadedUrl = data.url;
+            uploadedType = data.contentType || uploadedType;
+          } else {
+            // 4.2MB 초과 대용량(긴 녹음파일 등): 브라우저 → Vercel Blob 직접 업로드
+            if (!cachedBlobUploadFn) {
+              const mod = await import('https://esm.sh/@vercel/blob@2.9.0/client');
+              cachedBlobUploadFn = mod.upload;
+            }
+            const safeName = origFile.name.replace(/[^\w.\-가-힣() ]+/g, '_');
+            const pathname = `interviews/${activeInterviewEmp.empId}/${Date.now()}_${safeName}`;
+            const blob = await cachedBlobUploadFn(pathname, file, {
+              access: 'public',
+              handleUploadUrl: '/api/blob-upload',
+              clientPayload: JSON.stringify({
+                confirmPin: activeInterviewPin,
+                empId: activeInterviewEmp.empId,
+              }),
+            });
+            uploadedUrl = blob.url;
+            uploadedType = blob.contentType || uploadedType;
+          }
+
           draftInterviewAttachments.push({
-            url: blob.url,
-            name: file.name,
+            url: uploadedUrl,
+            name: origFile.name,
             size: file.size,
-            contentType: file.type || blob.contentType || '',
+            contentType: uploadedType,
           });
           renderDraftInterviewAttachments();
         }
         showToast(`${targetFiles.length}개 파일이 첨부되었습니다.`);
       } catch (err) {
         console.error('Blob upload error:', err);
-        showToast(err?.message || '파일 업로드에 실패했습니다. Vercel Blob 연결 상태를 확인해 주세요.', true);
+        showToast(err?.message || '파일 업로드에 실패했습니다.', true);
       } finally {
         isUploadingInterviewFile = false;
         if (pickBtn) pickBtn.disabled = false;
@@ -3411,44 +3515,69 @@
 
     function renderLogAttachmentsHtml(attachments) {
       if (!Array.isArray(attachments) || attachments.length === 0) return '';
-      const itemsHtml = attachments
-        .map((att) => {
-          const safeUrl = escapeHtml(att.url);
-          const safeName = escapeHtml(att.name || '첨부파일');
-          const sizeStr = att.size ? ` (${formatFileSize(att.size)})` : '';
-          if (isAudioAttachment(att)) {
+      const imageAtts = attachments.filter((a) => isImageAttachment(a));
+      const otherAtts = attachments.filter((a) => !isImageAttachment(a));
+
+      let html = '<div class="pt-2.5 border-t border-slate-100 space-y-2.5">';
+
+      // 이미지 첨부: 면담 내용 바로 아래에 깔끔한 미리보기 표시, 클릭 시 전체 화면 확대
+      if (imageAtts.length > 0) {
+        html += `<div class="grid ${imageAtts.length === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3'} gap-2">`;
+        html += imageAtts
+          .map((att) => {
+            const safeUrl = escapeHtml(att.url);
+            const safeName = escapeHtml(att.name || '이미지');
+            const jsUrl = String(att.url || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const jsName = String(att.name || '이미지').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return `
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="font-bold text-slate-700 truncate">🎵 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
-                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="px-2 py-0.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold shrink-0">다운로드</a>
+              <button
+                type="button"
+                onclick="openImageLightbox('${jsUrl}', '${jsName}')"
+                class="group relative block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-left hover:border-sky-400 transition-all"
+                title="클릭하여 크게 보기"
+              >
+                <img src="${safeUrl}" alt="${safeName}" loading="lazy" class="w-full ${imageAtts.length === 1 ? 'max-h-72 object-contain bg-white' : 'h-36 object-cover'} transition-transform group-hover:scale-[1.02]" />
+                <div class="px-2.5 py-1.5 bg-white/95 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px]">
+                  <span class="truncate font-semibold text-slate-600">🖼️ ${safeName}</span>
+                  <span class="text-sky-600 font-bold shrink-0">🔍 확대</span>
                 </div>
-                <audio controls preload="metadata" src="${safeUrl}" class="w-full h-9"></audio>
-              </div>
+              </button>
             `;
-          }
-          if (isImageAttachment(att)) {
+          })
+          .join('');
+        html += '</div>';
+      }
+
+      // 녹음 / 문서 첨부
+      if (otherAtts.length > 0) {
+        html += otherAtts
+          .map((att) => {
+            const safeUrl = escapeHtml(att.url);
+            const safeName = escapeHtml(att.name || '첨부파일');
+            const sizeStr = att.size ? ` (${formatFileSize(att.size)})` : '';
+            if (isAudioAttachment(att)) {
+              return `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-slate-700 truncate">🎵 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="px-2 py-0.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold shrink-0">다운로드</a>
+                  </div>
+                  <audio controls preload="metadata" src="${safeUrl}" class="w-full h-9"></audio>
+                </div>
+              `;
+            }
             return `
-              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
-                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="block">
-                  <img src="${safeUrl}" alt="${safeName}" loading="lazy" class="max-h-48 rounded-lg border border-slate-200 object-contain bg-white" />
-                </a>
-                <div class="flex items-center justify-between gap-2 text-xs px-0.5">
-                  <span class="font-semibold text-slate-600 truncate">🖼️ ${safeName}<span class="text-[11px] font-mono text-slate-400">${sizeStr}</span></span>
-                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-700 hover:underline text-[11px] font-bold shrink-0">원본 보기 ↗</a>
-                </div>
-              </div>
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="flex items-center justify-between gap-2 bg-slate-50 hover:bg-sky-50/70 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs transition-all">
+                <span class="font-bold text-slate-700 truncate">📎 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
+                <span class="text-sky-700 font-bold text-[11px] shrink-0">열기 / 저장 ↗</span>
+              </a>
             `;
-          }
-          return `
-            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="flex items-center justify-between gap-2 bg-slate-50 hover:bg-sky-50/70 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs transition-all">
-              <span class="font-bold text-slate-700 truncate">📎 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
-              <span class="text-sky-700 font-bold text-[11px] shrink-0">열기 / 저장 ↗</span>
-            </a>
-          `;
-        })
-        .join('');
-      return `<div class="pt-2 border-t border-slate-100 space-y-2">${itemsHtml}</div>`;
+          })
+          .join('');
+      }
+
+      html += '</div>';
+      return html;
     }
 
     function renderInterviewLogList() {
