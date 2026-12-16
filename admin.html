@@ -442,7 +442,7 @@
               >
                 <span>📎 파일 첨부</span>
               </button>
-              <span id="interviewUploadStatus" class="text-[11px] text-slate-400">사진 · 문서 · 녹음파일 (최대 5개, 파일당 50MB)</span>
+              <span id="interviewUploadStatus" class="text-[11px] text-slate-400">사진 · 동영상 · 문서 · 녹음 (최대 5개, 파일당 50MB)</span>
             </div>
             <div id="interviewDraftAttachments" class="space-y-1.5"></div>
           </div>
@@ -3095,6 +3095,12 @@
       return ct.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(nm);
     }
 
+    function isVideoAttachment(att) {
+      const ct = String(att?.contentType || '').toLowerCase();
+      const nm = String(att?.name || '').toLowerCase();
+      return ct.startsWith('video/') || /\.(mp4|mov|m4v|avi|mkv)$/i.test(nm);
+    }
+
     function updateInterviewCharCount(val) {
       const el = document.getElementById('interviewCharCount');
       if (el) {
@@ -3253,7 +3259,7 @@
               <div class="flex items-center gap-2 min-w-0">
                 ${thumbHtml}
                 <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="truncate text-sky-700 hover:underline font-semibold">
-                  ${isAudioAttachment(att) ? '🎵' : isImageAttachment(att) ? '🖼️' : '📎'} ${safeName}
+                  ${isVideoAttachment(att) ? '🎬' : isAudioAttachment(att) ? '🎵' : isImageAttachment(att) ? '🖼️' : '📎'} ${safeName}
                   ${att.size ? `<span class="text-[11px] text-slate-400 font-mono ml-1">(${formatFileSize(att.size)})</span>` : ''}
                 </a>
               </div>
@@ -3448,7 +3454,7 @@
         if (pickBtn) pickBtn.disabled = false;
         if (submitBtn) submitBtn.disabled = false;
         if (statusEl) {
-          statusEl.textContent = '사진 · 문서 · 녹음파일 (최대 5개, 파일당 50MB)';
+          statusEl.textContent = '사진 · 동영상 · 문서 · 녹음 (최대 5개, 파일당 50MB)';
           statusEl.className = 'text-[11px] text-slate-400';
         }
       }
@@ -3558,13 +3564,24 @@
         html += '</div>';
       }
 
-      // 녹음 / 문서 첨부
+      // 동영상 / 녹음 / 문서 첨부
       if (otherAtts.length > 0) {
         html += otherAtts
           .map((att) => {
             const safeUrl = escapeHtml(att.url);
             const safeName = escapeHtml(att.name || '첨부파일');
             const sizeStr = att.size ? ` (${formatFileSize(att.size)})` : '';
+            if (isVideoAttachment(att)) {
+              return `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-slate-700 truncate">🎬 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="px-2 py-0.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold shrink-0">다운로드</a>
+                  </div>
+                  <video controls playsinline preload="metadata" src="${safeUrl}" class="w-full max-h-72 rounded-lg bg-black"></video>
+                </div>
+              `;
+            }
             if (isAudioAttachment(att)) {
               return `
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
