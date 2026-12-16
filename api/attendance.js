@@ -323,7 +323,13 @@ function getBlobToken() {
     }
   }
   s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
-  return s.startsWith('vercel_blob_rw_') ? s : '';
+  if (!s.startsWith('vercel_blob_rw_')) {
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      delete process.env.BLOB_READ_WRITE_TOKEN;
+    }
+    return '';
+  }
+  return s;
 }
 
 async function deleteBlobUrls(urls) {

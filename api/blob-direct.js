@@ -22,7 +22,14 @@ function getBlobToken() {
     }
   }
   s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
-  return s.startsWith('vercel_blob_rw_') ? s : '';
+  if (!s.startsWith('vercel_blob_rw_')) {
+    // 잘못된 토큰 값이 환경변수에 들어있으면 @vercel/blob이 OIDC 대신 잘못된 토큰을 읽지 않도록 제거
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      delete process.env.BLOB_READ_WRITE_TOKEN;
+    }
+    return '';
+  }
+  return s;
 }
 
 function hasBlobStorageConfigured() {

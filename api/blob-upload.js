@@ -32,10 +32,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  if (!hasBlobStorageConfigured()) {
-    return res.status(500).json({ error: 'Vercel Blob 스토리지가 현재 프로젝트에 연결되어 있지 않습니다.' });
-  }
   const blobToken = getBlobToken();
+  if (!blobToken) {
+    return res.status(400).json({
+      error: '4MB 초과 대용량 파일(동영상 등)은 Vercel 환경변수에 올바른 BLOB_READ_WRITE_TOKEN(vercel_blob_rw_...)이 필요합니다. (4MB 이하 파일은 바로 첨부 가능합니다.)',
+    });
+  }
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
