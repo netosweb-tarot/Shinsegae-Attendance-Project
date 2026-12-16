@@ -310,9 +310,20 @@ function isActiveEmp(emp) {
 }
 
 function getBlobToken() {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN.trim();
-  const entry = Object.entries(process.env).find(([k, v]) => k.endsWith('_READ_WRITE_TOKEN') && String(v || '').trim());
-  return entry ? String(entry[1]).trim() : '';
+  let raw = process.env.BLOB_READ_WRITE_TOKEN || '';
+  if (!raw) {
+    const entry = Object.entries(process.env).find(([k, v]) => k.endsWith('_READ_WRITE_TOKEN') && String(v || '').trim());
+    raw = entry ? entry[1] : '';
+  }
+  let s = String(raw || '').trim();
+  if (s.includes('=')) {
+    const idx = s.indexOf('=');
+    if (s.slice(0, idx).trim().endsWith('TOKEN')) {
+      s = s.slice(idx + 1).trim();
+    }
+  }
+  s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
+  return s.startsWith('vercel_blob_rw_') ? s : '';
 }
 
 async function deleteBlobUrls(urls) {
