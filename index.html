@@ -508,6 +508,8 @@
       : (localStorage.getItem('ssg_locked_seat_v3') || '');
     let localLockToken = localStorage.getItem('ssg_lock_token_v3') || '';
     let isPunching = false;
+    let isBindingSeat = false;
+    let syncEpoch = 0;
     let isSummaryCollapsed = localStorage.getItem('ssg_summary_collapsed') === 'true';
 
     function showToast(msg, isError = false) {
@@ -1255,6 +1257,8 @@
       );
       if (!confirmLock) return;
 
+      isBindingSeat = true;
+      syncEpoch++;
       try {
         const resp = await fetch('/api/attendance', {
           method: 'POST',
@@ -1276,11 +1280,14 @@
           showToast(data.error || '설정 저장 실패', true);
           return;
         }
+        syncEpoch++;
         employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
         seatParam = newSeat;
         localLockToken = data.lockToken || '';
-        localStorage.setItem('ssg_locked_seat_v3', newSeat);
-        localStorage.setItem('ssg_lock_token_v3', localLockToken);
+        try {
+          localStorage.setItem('ssg_locked_seat_v3', newSeat);
+          localStorage.setItem('ssg_lock_token_v3', localLockToken);
+        } catch {}
 
         closeSettingsModal();
         renderEmpHeaderInfo();
@@ -1288,6 +1295,8 @@
         showToast(`자리(${newSeat} - ${newName}) 설정이 완료되어 고정되었습니다.`);
       } catch {
         showToast('서버 통신 오류가 발생했습니다.', true);
+      } finally {
+        isBindingSeat = false;
       }
     }
 
@@ -1332,7 +1341,8 @@
 
     // 5초마다 서버의 최신 출퇴근/식사/휴게 상태 동기화
     setInterval(async () => {
-      if (isPunching) return;
+      if (isPunching || isBindingSeat) return;
+      const myEpoch = syncEpoch;
       try {
         const resp = await fetch('/api/attendance', {
           method: 'POST',
@@ -1340,6 +1350,8 @@
           body: JSON.stringify({ action: 'init' }),
         });
         const data = await resp.json();
+        // 자리 설정 저장 직전에 출발했던 오래된 응답(stale)은 무시하여 방금 저장된 잠금 토큰이 지워지지 않도록 보호
+        if (myEpoch !== syncEpoch || isBindingSeat) return;
         if (data.ok) {
           if (!loadedBuildId && data.buildId) {
             loadedBuildId = data.buildId;
