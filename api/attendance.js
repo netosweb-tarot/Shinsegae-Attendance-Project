@@ -320,10 +320,11 @@ async function deleteBlobUrls(urls) {
     .map((u) => String(u || '').trim())
     .filter((u) => u.startsWith('https://'));
   const blobToken = getBlobToken();
-  if (valid.length === 0 || !blobToken) return;
+  const hasOidc = Boolean(process.env.BLOB_STORE_ID || Object.keys(process.env).some((k) => k.endsWith('_STORE_ID')));
+  if (valid.length === 0 || (!blobToken && !hasOidc)) return;
   try {
     const { del } = await import('@vercel/blob');
-    await del(valid, { token: blobToken });
+    await del(valid, blobToken ? { token: blobToken } : undefined);
   } catch (err) {
     console.warn('Blob delete warning:', err?.message || err);
   }

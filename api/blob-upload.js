@@ -8,15 +8,23 @@ function getBlobToken() {
   return entry ? String(entry[1]).trim() : '';
 }
 
+function hasBlobStorageConfigured() {
+  return Boolean(
+    getBlobToken() ||
+      process.env.BLOB_STORE_ID ||
+      Object.keys(process.env).some((k) => k.endsWith('_STORE_ID'))
+  );
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const blobToken = getBlobToken();
-  if (!blobToken) {
-    return res.status(500).json({ error: 'Vercel Blob 스토리지(BLOB_READ_WRITE_TOKEN)가 현재 프로젝트에 연결되어 있지 않습니다.' });
+  if (!hasBlobStorageConfigured()) {
+    return res.status(500).json({ error: 'Vercel Blob 스토리지가 현재 프로젝트에 연결되어 있지 않습니다.' });
   }
+  const blobToken = getBlobToken();
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
@@ -28,8 +36,7 @@ export default async function handler(req, res) {
       body: JSON.stringify(body),
     });
 
-    const jsonResponse = await handleUpload({
-      token: blobToken,
+    const uploadArgs = {
       body,
       request: webRequest,
       onBeforeGenerateToken: async (_pathname, clientPayload) => {
@@ -51,7 +58,9 @@ export default async function handler(req, res) {
         };
       },
       onUploadCompleted: async () => {},
-    });
+    };
+    if (blobToken) uploadArgs.token = blobToken;
+    const jsonResponse = await handleUpload(uploadArgs);
 
     return res.status(200).json(jsonResponse);
   } catch (error) {

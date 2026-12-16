@@ -14,15 +14,23 @@ function getBlobToken() {
   return entry ? String(entry[1]).trim() : '';
 }
 
+function hasBlobStorageConfigured() {
+  return Boolean(
+    getBlobToken() ||
+      process.env.BLOB_STORE_ID ||
+      Object.keys(process.env).some((k) => k.endsWith('_STORE_ID'))
+  );
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  const blobToken = getBlobToken();
-  if (!blobToken) {
-    return res.status(500).json({ error: 'Vercel Blob 스토리지(BLOB_READ_WRITE_TOKEN)가 현재 프로젝트에 연결되어 있지 않습니다.' });
+  if (!hasBlobStorageConfigured()) {
+    return res.status(500).json({ error: 'Vercel Blob 스토리지가 현재 프로젝트에 연결되어 있지 않습니다.' });
   }
+  const blobToken = getBlobToken();
 
   try {
     const confirmPin = String(req.headers['x-confirm-pin'] || '').trim();
@@ -45,12 +53,13 @@ export default async function handler(req, res) {
     }
 
     const pathname = `interviews/${empId}/${Date.now()}_${safeName}`;
-    const blob = await put(pathname, buffer, {
+    const putOptions = {
       access: 'public',
       addRandomSuffix: true,
       contentType,
-      token: blobToken,
-    });
+    };
+    if (blobToken) putOptions.token = blobToken;
+    const blob = await put(pathname, buffer, putOptions);
 
     return res.status(200).json({
       ok: true,
