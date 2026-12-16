@@ -605,8 +605,8 @@
       
       <!-- 상단 컨트롤 영역: 상담사 필터 칩 & 기간 조회 바 -->
       <div class="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-        <!-- 상담사 선택 칩 바 (모바일에서 가로 스와이프 가능) -->
-        <div id="empFilterButtons" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5"></div>
+        <!-- 상담사 선택 칩 바 (모바일 3열 그리드 스크롤 없음, PC 가로 정렬) -->
+        <div id="empFilterButtons" class="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1.5 sm:gap-2"></div>
 
         <!-- 기간 설정 및 조회 / 엑셀 다운로드 바 -->
         <div class="pt-3 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
@@ -1029,16 +1029,16 @@
       const allActive = selectedFilterEmpId === 'ALL';
       let html = `
         <span class="hidden sm:inline-block px-3.5 py-1.5 bg-slate-800 text-white font-bold text-xs rounded-xl mr-1 shrink-0">상담사 선택</span>
-        <button type="button" onclick="selectFilterEmp('ALL')" class="px-3.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all shrink-0 ${
+        <button type="button" onclick="selectFilterEmp('ALL')" class="px-2 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-all sm:shrink-0 ${
           allActive ? 'chip-active' : 'chip-inactive'
         }">전체</button>
       `;
       for (const emp of activeEmps) {
         const active = selectedFilterEmpId === emp.empId;
         html += `
-          <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-3.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all shrink-0 ${
+          <button type="button" onclick="selectFilterEmp('${emp.empId}')" class="px-1.5 sm:px-4 py-1.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-all truncate sm:shrink-0 ${
             active ? 'chip-active' : 'chip-inactive'
-          }">${emp.name} <span class="text-[11px] opacity-75 font-normal">(${emp.seatNo})</span></button>
+          }">${emp.name} <span class="text-[10px] sm:text-[11px] opacity-75 font-normal">(${emp.seatNo})</span></button>
         `;
       }
       container.innerHTML = html;
