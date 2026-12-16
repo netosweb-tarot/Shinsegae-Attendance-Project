@@ -997,6 +997,7 @@
       const reason = document.getElementById('reasonTextarea').value.trim();
 
       try {
+        syncEpoch++;
         const resp = await fetch('/api/attendance', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1014,6 +1015,7 @@
           showToast(data.error || '사유 저장에 실패했습니다.', true);
           return;
         }
+        syncEpoch++;
         if (data.daily) {
           dailyMap = data.daily;
         }
@@ -1350,8 +1352,8 @@
           body: JSON.stringify({ action: 'init' }),
         });
         const data = await resp.json();
-        // 자리 설정 저장 직전에 출발했던 오래된 응답(stale)은 무시하여 방금 저장된 잠금 토큰이 지워지지 않도록 보호
-        if (myEpoch !== syncEpoch || isBindingSeat) return;
+        // 자리 설정/타각 저장 직전에 출발했던 오래된 응답(stale)은 무시
+        if (myEpoch !== syncEpoch || isBindingSeat || isPunching) return;
         if (data.ok) {
           if (!loadedBuildId && data.buildId) {
             loadedBuildId = data.buildId;
@@ -1430,6 +1432,7 @@
       }
 
       isPunching = true;
+      syncEpoch++;
       try {
         const resp = await fetch('/api/attendance', {
           method: 'POST',
@@ -1446,6 +1449,7 @@
         if (!resp.ok || !data.ok) {
           showToast(data.error || '요청 처리 실패', true);
         } else {
+          syncEpoch++;
           dailyMap = data.daily || {};
           renderPunchButtons();
           fitWindowToContent();

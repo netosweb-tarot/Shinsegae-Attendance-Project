@@ -520,7 +520,8 @@ export default async function handler(req, res) {
     // 2. 근태 타각 (출근 / 퇴근 / 휴식 토글 / 식사 토글) — 상담사별 독립 키에만 저장하여 동시 접속 덮어쓰기 0%
     if (action === 'punch') {
       const { empId, punchType, date } = body;
-      const targetDate = date || nowKst.dateStr;
+      // 관리자 일일 초기화(RESET_TODAY)만 지정 날짜 허용, 일반 타각은 항상 서버 표준 KST 오늘 날짜 강제 (밤샘 PC 어제 날짜 오기록 원천 차단)
+      const targetDate = punchType === 'RESET_TODAY' ? (date || nowKst.dateStr) : nowKst.dateStr;
       // PC 시계 조작 방지를 위해 항상 표준 서버 시간(nowKst.timeStr)을 기준으로 기록
       const timeStr = nowKst.timeStr;
 

@@ -3519,6 +3519,16 @@
     }
 
     function closeInterviewModal() {
+      const unsavedLogText = String(document.getElementById('interviewContentInput')?.value || '').trim();
+      const hasUnsavedSummary =
+        isEditingInterviewSummary &&
+        String(document.getElementById('interviewSummaryInput')?.value || '').trim() !==
+          String(activeInterviewSummary?.content || '').trim();
+      const hasUnsavedDraft = Boolean(unsavedLogText || draftInterviewAttachments.length > 0 || hasUnsavedSummary);
+      if (hasUnsavedDraft) {
+        const ok = window.confirm('아직 저장하지 않은 면담 내용(또는 첨부파일)이 있습니다.\n저장하지 않고 창을 닫으시겠습니까?');
+        if (!ok) return;
+      }
       const modal = document.getElementById('interviewModal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
@@ -3527,6 +3537,7 @@
       activeInterviewLogs = [];
       activeInterviewSummary = { content: '', updatedAt: '' };
       draftInterviewAttachments = [];
+      isEditingInterviewSummary = false;
     }
 
     function renderLogAttachmentsHtml(attachments) {
