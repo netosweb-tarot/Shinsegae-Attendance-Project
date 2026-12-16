@@ -309,6 +309,19 @@ function isActiveEmp(emp) {
   return Boolean(emp && emp.status !== 'RESIGNED');
 }
 
+async function deleteBlobUrls(urls) {
+  const valid = (Array.isArray(urls) ? urls : [])
+    .map((u) => String(u || '').trim())
+    .filter((u) => u.startsWith('https://'));
+  if (valid.length === 0 || !process.env.BLOB_READ_WRITE_TOKEN) return;
+  try {
+    const { del } = await import('@vercel/blob');
+    await del(valid);
+  } catch (err) {
+    console.warn('Blob delete warning:', err?.message || err);
+  }
+}
+
 // Get current KST Date and Time
 function getKstNow() {
   const now = new Date();
@@ -933,8 +946,21 @@ export default async function handler(req, res) {
         await kvSet('ssg_att:wishes', filteredWishes);
       }
 
-      // 해당 상담사의 면담 일지도 함께 완전 삭제
+      // 해당 상담사의 면담 일지, 전체 총평, 첨부파일(Blob)도 함께 완전 삭제
+      const empInterviews = (await kvGet(`ssg_att:interviews:${targetEmpId}`)) || [];
+      if (Array.isArray(empInterviews)) {
+        const blobUrls = [];
+        for (const item of empInterviews) {
+          if (Array.isArray(item?.attachments)) {
+            for (const att of item.attachments) {
+              if (att?.url) blobUrls.push(att.url);
+            }
+          }
+        }
+        await deleteBlobUrls(blobUrls);
+      }
       await kvDel(`ssg_att:interviews:${targetEmpId}`);
+      await kvDel(`ssg_att:interview_summary:${targetEmpId}`);
 
       return res.status(200).json({ ok: true, employees, deletedAttendanceCount: deletedCount });
     }
@@ -1197,7 +1223,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, wishes });
     }
 
-    // 9. 관리자 전용 상담사 면담 일지 (열람·저장·삭제 모두 비밀번호 1441 확인)
+    // 9. 관리자 전용 상담사 면담 일지 & 전체 총평 & 첨부파일 (열람·저장·삭제 모두 비밀번호 1441 확인)
     if (action === 'list_interviews') {
       const { empId, confirmPin } = body;
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
@@ -1207,7 +1233,10 @@ export default async function handler(req, res) {
       if (!targetEmpId) {
         return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
       }
-      const logs = (await kvGet(`ssg_att:interviews:${targetEmpId}`)) || [];
+      const [logs, summaryObj] = await Promise.all([
+        kvGet(`ssg_att:interviews:${targetEmpId}`),
+        kvGet(`ssg_att:interview_summary:${targetEmpId}`),
+      ]);
       const sorted = Array.isArray(logs)
         ? [...logs].sort((a, b) => {
             const cmpDate = String(b.date || '').localeCompare(String(a.date || ''));
@@ -1215,25 +1244,57 @@ export default async function handler(req, res) {
             return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
           })
         : [];
-      return res.status(200).json({ ok: true, logs: sorted });
+      const summary =
+        summaryObj && typeof summaryObj === 'object'
+          ? { content: String(summaryObj.content || ''), updatedAt: String(summaryObj.updatedAt || '') }
+          : { content: '', updatedAt: '' };
+      return res.status(200).json({ ok: true, logs: sorted, summary });
+    }
+
+    if (action === 'save_interview_summary') {
+      const { empId, content, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetEmpId = String(empId || '').trim();
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      const trimmed = String(content || '').trim().slice(0, 5000);
+      const summary = {
+        content: trimmed,
+        updatedAt: trimmed ? `${nowKst.dateStr} ${nowKst.timeStr}` : '',
+      };
+      await kvSet(`ssg_att:interview_summary:${targetEmpId}`, summary);
+      return res.status(200).json({ ok: true, summary });
     }
 
     if (action === 'save_interview') {
-      const { empId, date, content, logId, confirmPin } = body;
+      const { empId, date, content, logId, attachments, confirmPin } = body;
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
         return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
       }
       const targetEmpId = String(empId || '').trim();
       const targetDate = String(date || nowKst.dateStr).trim();
       const trimmedContent = String(content || '').trim().slice(0, 5000);
+      const cleanAttachments = (Array.isArray(attachments) ? attachments : [])
+        .filter((a) => a && typeof a.url === 'string' && a.url.startsWith('https://'))
+        .slice(0, 5)
+        .map((a) => ({
+          url: String(a.url).trim(),
+          name: String(a.name || '첨부파일').trim().slice(0, 200),
+          size: Number(a.size || 0),
+          contentType: String(a.contentType || '').trim().slice(0, 120),
+        }));
+
       if (!targetEmpId) {
         return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
         return res.status(400).json({ error: '올바른 면담 날짜를 선택해 주세요.' });
       }
-      if (!trimmedContent) {
-        return res.status(400).json({ error: '면담 내용을 입력해 주세요.' });
+      if (!trimmedContent && cleanAttachments.length === 0) {
+        return res.status(400).json({ error: '면담 내용 또는 첨부파일을 입력해 주세요.' });
       }
 
       const key = `ssg_att:interviews:${targetEmpId}`;
@@ -1246,10 +1307,20 @@ export default async function handler(req, res) {
         if (idx === -1) {
           return res.status(404).json({ error: '수정할 면담 일지를 찾을 수 없습니다.' });
         }
+        const prevUrls = Array.isArray(list[idx].attachments)
+          ? list[idx].attachments.map((a) => a?.url).filter(Boolean)
+          : [];
+        const nextUrlSet = new Set(cleanAttachments.map((a) => a.url));
+        const removedUrls = prevUrls.filter((u) => !nextUrlSet.has(u));
+        if (removedUrls.length > 0) {
+          await deleteBlobUrls(removedUrls);
+        }
+
         list[idx] = {
           ...list[idx],
           date: targetDate,
           content: trimmedContent,
+          attachments: cleanAttachments,
           updatedAt: nowStr,
         };
       } else {
@@ -1258,6 +1329,7 @@ export default async function handler(req, res) {
           empId: targetEmpId,
           date: targetDate,
           content: trimmedContent,
+          attachments: cleanAttachments,
           createdAt: nowStr,
           updatedAt: '',
         });
@@ -1281,9 +1353,22 @@ export default async function handler(req, res) {
       const targetEmpId = String(empId || '').trim();
       const key = `ssg_att:interviews:${targetEmpId}`;
       const logs = (await kvGet(key)) || [];
+      const targetLog = Array.isArray(logs) ? logs.find((item) => item.id === logId) : null;
+      if (targetLog && Array.isArray(targetLog.attachments)) {
+        await deleteBlobUrls(targetLog.attachments.map((a) => a?.url).filter(Boolean));
+      }
       const nextLogs = Array.isArray(logs) ? logs.filter((item) => item.id !== logId) : [];
       await kvSet(key, nextLogs);
       return res.status(200).json({ ok: true, logs: nextLogs });
+    }
+
+    if (action === 'delete_blob_file') {
+      const { url, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      await deleteBlobUrls([url]);
+      return res.status(200).json({ ok: true });
     }
 
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });

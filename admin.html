@@ -338,6 +338,31 @@
       </div>
 
       <div class="p-3.5 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
+        <!-- 상담사 전체 총평 (제일 위쪽 고정) -->
+        <div class="bg-amber-50/60 border border-amber-200/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-amber-900">📌 전체 총평</span>
+            <span id="interviewSummaryUpdated" class="text-[11px] font-mono text-amber-700/80"></span>
+          </div>
+          <textarea
+            id="interviewSummaryInput"
+            rows="3"
+            maxlength="5000"
+            placeholder="해당 상담사에 대한 전체적인 총평·성향·특이사항을 자유롭게 기록해 주세요."
+            class="w-full border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y leading-relaxed"
+          ></textarea>
+          <div class="flex justify-end">
+            <button
+              id="btnSaveInterviewSummary"
+              type="button"
+              onclick="saveInterviewSummary()"
+              class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition-all"
+            >
+              총평 저장
+            </button>
+          </div>
+        </div>
+
         <!-- 면담 작성 / 수정 폼 -->
         <form id="interviewForm" onsubmit="saveInterviewLog(event)" class="bg-slate-50/90 border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
           <input type="hidden" id="interviewEditLogId" value="" />
@@ -363,7 +388,30 @@
             class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 resize-y leading-relaxed"
           ></textarea>
 
-          <div class="flex items-center justify-between gap-2">
+          <!-- 첨부파일 영역 (Vercel Blob 직접 업로드 — 공유 Redis DB 용량 0%) -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                id="interviewFileInput"
+                type="file"
+                multiple
+                class="hidden"
+                onchange="handleInterviewFileSelect(event)"
+              />
+              <button
+                id="btnPickInterviewFile"
+                type="button"
+                onclick="document.getElementById('interviewFileInput').click()"
+                class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-all inline-flex items-center gap-1.5"
+              >
+                <span>📎 파일 첨부</span>
+              </button>
+              <span id="interviewUploadStatus" class="text-[11px] text-slate-400">사진 · 문서 · 녹음파일 (최대 5개, 파일당 50MB)</span>
+            </div>
+            <div id="interviewDraftAttachments" class="space-y-1.5"></div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
             <span id="interviewCharCount" class="text-[11px] font-mono text-slate-400">0 / 5,000자</span>
             <div class="flex items-center gap-2">
               <button
@@ -2969,16 +3017,208 @@
     }
 
     // =========================
-    // 관리자 전용 상담사 면담 일지 (열람·삭제 비밀번호 1441)
+    // 관리자 전용 상담사 면담 일지 & 전체 총평 & Blob 첨부파일 (열람·삭제 비밀번호 1441)
     // =========================
     let activeInterviewEmp = null;
     let activeInterviewPin = '';
     let activeInterviewLogs = [];
+    let activeInterviewSummary = { content: '', updatedAt: '' };
+    let draftInterviewAttachments = [];
+    let isUploadingInterviewFile = false;
+    let cachedBlobUploadFn = null;
+
+    function formatFileSize(bytes) {
+      const b = Number(bytes || 0);
+      if (b <= 0) return '';
+      if (b < 1024) return `${b}B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)}KB`;
+      return `${(b / (1024 * 1024)).toFixed(1)}MB`;
+    }
+
+    function isAudioAttachment(att) {
+      const ct = String(att?.contentType || '').toLowerCase();
+      const nm = String(att?.name || '').toLowerCase();
+      return ct.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac|webm)$/i.test(nm);
+    }
+
+    function isImageAttachment(att) {
+      const ct = String(att?.contentType || '').toLowerCase();
+      const nm = String(att?.name || '').toLowerCase();
+      return ct.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(nm);
+    }
 
     function updateInterviewCharCount(val) {
       const el = document.getElementById('interviewCharCount');
       if (el) {
         el.textContent = `${String(val || '').length.toLocaleString()} / 5,000자`;
+      }
+    }
+
+    function renderInterviewSummaryBox() {
+      const inputEl = document.getElementById('interviewSummaryInput');
+      const updatedEl = document.getElementById('interviewSummaryUpdated');
+      if (inputEl) inputEl.value = activeInterviewSummary?.content || '';
+      if (updatedEl) {
+        updatedEl.textContent = activeInterviewSummary?.updatedAt
+          ? `마지막 저장: ${activeInterviewSummary.updatedAt}`
+          : '';
+      }
+    }
+
+    async function saveInterviewSummary() {
+      if (!activeInterviewEmp || !activeInterviewPin) return;
+      const content = document.getElementById('interviewSummaryInput').value.trim();
+      const btn = document.getElementById('btnSaveInterviewSummary');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '저장 중...';
+      }
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_interview_summary',
+            empId: activeInterviewEmp.empId,
+            content,
+            confirmPin: activeInterviewPin,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || '총평 저장 실패', true);
+          return;
+        }
+        activeInterviewSummary = data.summary || { content, updatedAt: '' };
+        renderInterviewSummaryBox();
+        showToast('전체 총평이 저장되었습니다.');
+      } catch {
+        showToast('총평 저장 중 오류가 발생했습니다.', true);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '총평 저장';
+        }
+      }
+    }
+
+    function renderDraftInterviewAttachments() {
+      const el = document.getElementById('interviewDraftAttachments');
+      if (!el) return;
+      if (draftInterviewAttachments.length === 0) {
+        el.innerHTML = '';
+        return;
+      }
+      el.innerHTML = draftInterviewAttachments
+        .map(
+          (att, idx) => `
+          <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
+            <a href="${escapeHtml(att.url)}" target="_blank" rel="noopener noreferrer" class="truncate text-sky-700 hover:underline font-semibold">
+              ${isAudioAttachment(att) ? '🎵' : isImageAttachment(att) ? '🖼️' : '📎'} ${escapeHtml(att.name)}
+              ${att.size ? `<span class="text-[11px] text-slate-400 font-mono ml-1">(${formatFileSize(att.size)})</span>` : ''}
+            </a>
+            <button type="button" onclick="removeDraftAttachment(${idx})" class="text-rose-500 hover:text-rose-700 font-bold text-xs shrink-0 px-1">✕</button>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    async function removeDraftAttachment(idx) {
+      const removed = draftInterviewAttachments[idx];
+      if (!removed) return;
+      draftInterviewAttachments.splice(idx, 1);
+      renderDraftInterviewAttachments();
+      // 아직 저장되지 않은 신규 업로드 파일이면 Blob 스토리지에서도 즉시 정리
+      const editLogId = document.getElementById('interviewEditLogId').value;
+      const isExistingInSavedLog =
+        editLogId &&
+        activeInterviewLogs.some(
+          (l) => l.id === editLogId && Array.isArray(l.attachments) && l.attachments.some((a) => a.url === removed.url)
+        );
+      if (!isExistingInSavedLog && removed.url && activeInterviewPin) {
+        try {
+          await fetch('/api/attendance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'delete_blob_file',
+              url: removed.url,
+              confirmPin: activeInterviewPin,
+            }),
+          });
+        } catch {}
+      }
+    }
+
+    async function handleInterviewFileSelect(event) {
+      const files = Array.from(event.target.files || []);
+      event.target.value = '';
+      if (files.length === 0 || !activeInterviewEmp || !activeInterviewPin) return;
+
+      const remaining = 5 - draftInterviewAttachments.length;
+      if (remaining <= 0) {
+        showToast('면담 일지 1건당 첨부파일은 최대 5개까지 가능합니다.', true);
+        return;
+      }
+      const targetFiles = files.slice(0, remaining);
+      for (const f of targetFiles) {
+        if (f.size > 50 * 1024 * 1024) {
+          showToast(`"${f.name}" 파일이 50MB를 초과합니다.`, true);
+          return;
+        }
+      }
+
+      const statusEl = document.getElementById('interviewUploadStatus');
+      const pickBtn = document.getElementById('btnPickInterviewFile');
+      const submitBtn = document.getElementById('btnSubmitInterview');
+      isUploadingInterviewFile = true;
+      if (pickBtn) pickBtn.disabled = true;
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        if (!cachedBlobUploadFn) {
+          if (statusEl) statusEl.textContent = '업로드 모듈 준비 중...';
+          const mod = await import('https://esm.sh/@vercel/blob@0.27.3/client');
+          cachedBlobUploadFn = mod.upload;
+        }
+
+        for (let i = 0; i < targetFiles.length; i++) {
+          const file = targetFiles[i];
+          if (statusEl) {
+            statusEl.textContent = `업로드 중... (${i + 1}/${targetFiles.length}) ${file.name}`;
+            statusEl.className = 'text-[11px] font-bold text-sky-600';
+          }
+          const safeName = file.name.replace(/[^\w.\-가-힣() ]+/g, '_');
+          const pathname = `interviews/${activeInterviewEmp.empId}/${Date.now()}_${safeName}`;
+          const blob = await cachedBlobUploadFn(pathname, file, {
+            access: 'public',
+            handleUploadUrl: '/api/blob-upload',
+            clientPayload: JSON.stringify({
+              confirmPin: activeInterviewPin,
+              empId: activeInterviewEmp.empId,
+            }),
+          });
+          draftInterviewAttachments.push({
+            url: blob.url,
+            name: file.name,
+            size: file.size,
+            contentType: file.type || blob.contentType || '',
+          });
+          renderDraftInterviewAttachments();
+        }
+        showToast(`${targetFiles.length}개 파일이 첨부되었습니다.`);
+      } catch (err) {
+        console.error('Blob upload error:', err);
+        showToast(err?.message || '파일 업로드에 실패했습니다. Vercel Blob 연결 상태를 확인해 주세요.', true);
+      } finally {
+        isUploadingInterviewFile = false;
+        if (pickBtn) pickBtn.disabled = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (statusEl) {
+          statusEl.textContent = '사진 · 문서 · 녹음파일 (최대 5개, 파일당 50MB)';
+          statusEl.className = 'text-[11px] text-slate-400';
+        }
       }
     }
 
@@ -2989,6 +3229,8 @@
       document.getElementById('interviewContentInput').value = '';
       document.getElementById('btnSubmitInterview').textContent = '면담 일지 저장';
       document.getElementById('btnCancelInterviewEdit').classList.add('hidden');
+      draftInterviewAttachments = [];
+      renderDraftInterviewAttachments();
       updateInterviewCharCount('');
     }
 
@@ -3018,10 +3260,12 @@
             activeInterviewEmp = emp;
             activeInterviewPin = confirmPin;
             activeInterviewLogs = Array.isArray(data.logs) ? data.logs : [];
+            activeInterviewSummary = data.summary || { content: '', updatedAt: '' };
 
             const resignedTag = isResignedEmp(emp) ? ' · 퇴사자' : '';
             document.getElementById('interviewTargetSubtitle').textContent =
               `${emp.name} (No. ${emp.seatNo} · ID: ${emp.empId}${resignedTag})`;
+            renderInterviewSummaryBox();
             resetInterviewForm();
             renderInterviewLogList();
 
@@ -3042,6 +3286,50 @@
       activeInterviewEmp = null;
       activeInterviewPin = '';
       activeInterviewLogs = [];
+      activeInterviewSummary = { content: '', updatedAt: '' };
+      draftInterviewAttachments = [];
+    }
+
+    function renderLogAttachmentsHtml(attachments) {
+      if (!Array.isArray(attachments) || attachments.length === 0) return '';
+      const itemsHtml = attachments
+        .map((att) => {
+          const safeUrl = escapeHtml(att.url);
+          const safeName = escapeHtml(att.name || '첨부파일');
+          const sizeStr = att.size ? ` (${formatFileSize(att.size)})` : '';
+          if (isAudioAttachment(att)) {
+            return `
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-bold text-slate-700 truncate">🎵 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
+                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="px-2 py-0.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold shrink-0">다운로드</a>
+                </div>
+                <audio controls preload="metadata" src="${safeUrl}" class="w-full h-9"></audio>
+              </div>
+            `;
+          }
+          if (isImageAttachment(att)) {
+            return `
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="block">
+                  <img src="${safeUrl}" alt="${safeName}" loading="lazy" class="max-h-48 rounded-lg border border-slate-200 object-contain bg-white" />
+                </a>
+                <div class="flex items-center justify-between gap-2 text-xs px-0.5">
+                  <span class="font-semibold text-slate-600 truncate">🖼️ ${safeName}<span class="text-[11px] font-mono text-slate-400">${sizeStr}</span></span>
+                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-sky-700 hover:underline text-[11px] font-bold shrink-0">원본 보기 ↗</a>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="flex items-center justify-between gap-2 bg-slate-50 hover:bg-sky-50/70 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs transition-all">
+              <span class="font-bold text-slate-700 truncate">📎 ${safeName}<span class="text-[11px] font-mono text-slate-400 font-normal">${sizeStr}</span></span>
+              <span class="text-sky-700 font-bold text-[11px] shrink-0">열기 / 저장 ↗</span>
+            </a>
+          `;
+        })
+        .join('');
+      return `<div class="pt-2 border-t border-slate-100 space-y-2">${itemsHtml}</div>`;
     }
 
     function renderInterviewLogList() {
@@ -3083,7 +3371,8 @@
                 </button>
               </div>
             </div>
-            <div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(log.content)}</div>
+            ${log.content ? `<div class="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(log.content)}</div>` : ''}
+            ${renderLogAttachmentsHtml(log.attachments)}
           </div>
         `
         )
@@ -3099,6 +3388,8 @@
       document.getElementById('interviewContentInput').value = log.content || '';
       document.getElementById('btnSubmitInterview').textContent = '수정 저장';
       document.getElementById('btnCancelInterviewEdit').classList.remove('hidden');
+      draftInterviewAttachments = Array.isArray(log.attachments) ? log.attachments.map((a) => ({ ...a })) : [];
+      renderDraftInterviewAttachments();
       updateInterviewCharCount(log.content || '');
       document.getElementById('interviewContentInput').focus();
     }
@@ -3106,6 +3397,10 @@
     async function saveInterviewLog(e) {
       e.preventDefault();
       if (!activeInterviewEmp || !activeInterviewPin) return;
+      if (isUploadingInterviewFile) {
+        showToast('파일 업로드가 완료될 때까지 잠시 기다려 주세요.', true);
+        return;
+      }
       const logId = document.getElementById('interviewEditLogId').value || '';
       const date = document.getElementById('interviewDateInput').value;
       const content = document.getElementById('interviewContentInput').value.trim();
@@ -3113,8 +3408,8 @@
         showToast('면담 날짜를 선택해 주세요.', true);
         return;
       }
-      if (!content) {
-        showToast('면담 내용을 입력해 주세요.', true);
+      if (!content && draftInterviewAttachments.length === 0) {
+        showToast('면담 내용 또는 첨부파일을 입력해 주세요.', true);
         return;
       }
 
@@ -3127,6 +3422,7 @@
             empId: activeInterviewEmp.empId,
             date,
             content,
+            attachments: draftInterviewAttachments,
             logId: logId || undefined,
             confirmPin: activeInterviewPin,
           }),
@@ -3188,29 +3484,50 @@
         showToast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.', true);
         return;
       }
-      if (activeInterviewLogs.length === 0) {
-        showToast('저장할 면담 일지가 없습니다.', true);
+      if (activeInterviewLogs.length === 0 && !activeInterviewSummary?.content) {
+        showToast('저장할 면담 일지나 총평이 없습니다.', true);
         return;
       }
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('면담 일지', { views: [{ showGridLines: true }] });
       sheet.columns = [
         { key: 'c1', width: 14 },
-        { key: 'c2', width: 62 },
-        { key: 'c3', width: 22 },
+        { key: 'c2', width: 56 },
+        { key: 'c3', width: 26 },
+        { key: 'c4', width: 22 },
       ];
 
-      sheet.mergeCells('A1:C1');
+      sheet.mergeCells('A1:D1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = `상담사 면담 일지 - ${activeInterviewEmp.name} (${activeInterviewEmp.empId})`;
       titleCell.font = { name: '맑은 고딕', size: 14, bold: true, color: { argb: 'FF0F172A' } };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
       sheet.getRow(1).height = 28;
 
-      const headerRow = sheet.getRow(3);
+      let startRowIdx = 3;
+      if (activeInterviewSummary?.content) {
+        const sumLabelRow = sheet.getRow(3);
+        sumLabelRow.height = 22;
+        sheet.mergeCells('A3:D3');
+        const sl = sheet.getCell('A3');
+        sl.value = `전체 총평${activeInterviewSummary.updatedAt ? ` (${activeInterviewSummary.updatedAt})` : ''}`;
+        sl.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF92400E' } };
+        sl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        sl.alignment = { vertical: 'middle', horizontal: 'left' };
+
+        sheet.mergeCells('A4:D4');
+        const sc = sheet.getCell('A4');
+        sc.value = activeInterviewSummary.content;
+        sc.font = { name: '맑은 고딕', size: 10, color: { argb: 'FF1E293B' } };
+        sc.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+        sheet.getRow(4).height = 48;
+        startRowIdx = 6;
+      }
+
+      const headerRow = sheet.getRow(startRowIdx);
       headerRow.height = 22;
-      headerRow.values = ['면담 날짜', '면담 내용', '작성 / 수정 일시'];
-      for (let c = 1; c <= 3; c++) {
+      headerRow.values = ['면담 날짜', '면담 내용', '첨부파일', '작성 / 수정 일시'];
+      for (let c = 1; c <= 4; c++) {
         const cell = headerRow.getCell(c);
         cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
@@ -3224,12 +3541,13 @@
       }
 
       activeInterviewLogs.forEach((log, i) => {
-        const row = sheet.getRow(4 + i);
-        row.values = [log.date || '', log.content || '', log.updatedAt || log.createdAt || ''];
-        for (let c = 1; c <= 3; c++) {
+        const row = sheet.getRow(startRowIdx + 1 + i);
+        const attNames = Array.isArray(log.attachments) ? log.attachments.map((a) => a.name).join(', ') : '';
+        row.values = [log.date || '', log.content || '', attNames, log.updatedAt || log.createdAt || ''];
+        for (let c = 1; c <= 4; c++) {
           const cell = row.getCell(c);
           cell.font = { name: '맑은 고딕', size: 10, color: { argb: 'FF1E293B' } };
-          cell.alignment = { vertical: 'top', horizontal: c === 2 ? 'left' : 'center', wrapText: true };
+          cell.alignment = { vertical: 'top', horizontal: c === 2 || c === 3 ? 'left' : 'center', wrapText: true };
           cell.border = {
             top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
             left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
