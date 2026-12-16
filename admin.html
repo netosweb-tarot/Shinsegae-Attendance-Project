@@ -338,28 +338,64 @@
       </div>
 
       <div class="p-3.5 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
-        <!-- 상담사 전체 총평 (제일 위쪽 고정) -->
+        <!-- 상담사 전체 총평 (제일 위쪽 고정: 등록 전 입력모드 / 등록 후 스크롤 없는 전체 보기 + 수정·삭제) -->
         <div class="bg-amber-50/60 border border-amber-200/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-amber-900">📌 전체 총평</span>
-            <span id="interviewSummaryUpdated" class="text-[11px] font-mono text-amber-700/80"></span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-extrabold text-amber-900">📌 전체 총평</span>
+              <span id="interviewSummaryUpdated" class="text-[11px] font-mono text-amber-700/80"></span>
+            </div>
+            <div id="interviewSummaryViewActions" class="hidden flex items-center gap-1.5">
+              <button
+                type="button"
+                onclick="startEditInterviewSummary()"
+                class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold transition-all"
+              >
+                수정
+              </button>
+              <button
+                type="button"
+                onclick="deleteInterviewSummary()"
+                class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold transition-all"
+              >
+                삭제
+              </button>
+            </div>
           </div>
-          <textarea
-            id="interviewSummaryInput"
-            rows="3"
-            maxlength="5000"
-            placeholder="해당 상담사에 대한 전체적인 총평·성향·특이사항을 자유롭게 기록해 주세요."
-            class="w-full border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y leading-relaxed"
-          ></textarea>
-          <div class="flex justify-end">
-            <button
-              id="btnSaveInterviewSummary"
-              type="button"
-              onclick="saveInterviewSummary()"
-              class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition-all"
-            >
-              총평 저장
-            </button>
+
+          <!-- 등록 완료 상태: 스크롤 없이 전체 내용 한눈에 보기 -->
+          <div
+            id="interviewSummaryReadBox"
+            class="hidden bg-white border border-amber-200/80 rounded-xl px-4 py-3 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed"
+          ></div>
+
+          <!-- 미등록 또는 수정 상태: 입력창 + [총평 저장] -->
+          <div id="interviewSummaryEditBox" class="space-y-2.5">
+            <textarea
+              id="interviewSummaryInput"
+              rows="4"
+              maxlength="5000"
+              placeholder="해당 상담사에 대한 전체적인 총평·성향·특이사항을 자유롭게 기록해 주세요."
+              class="w-full border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y leading-relaxed"
+            ></textarea>
+            <div class="flex justify-end gap-2">
+              <button
+                id="btnCancelSummaryEdit"
+                type="button"
+                onclick="cancelEditInterviewSummary()"
+                class="hidden px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all"
+              >
+                취소
+              </button>
+              <button
+                id="btnSaveInterviewSummary"
+                type="button"
+                onclick="saveInterviewSummary()"
+                class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition-all"
+              >
+                총평 저장
+              </button>
+            </div>
           </div>
         </div>
 
@@ -3054,20 +3090,66 @@
       }
     }
 
+    let isEditingInterviewSummary = false;
+
     function renderInterviewSummaryBox() {
-      const inputEl = document.getElementById('interviewSummaryInput');
+      const content = String(activeInterviewSummary?.content || '').trim();
       const updatedEl = document.getElementById('interviewSummaryUpdated');
-      if (inputEl) inputEl.value = activeInterviewSummary?.content || '';
+      const viewActions = document.getElementById('interviewSummaryViewActions');
+      const readBox = document.getElementById('interviewSummaryReadBox');
+      const editBox = document.getElementById('interviewSummaryEditBox');
+      const inputEl = document.getElementById('interviewSummaryInput');
+      const cancelBtn = document.getElementById('btnCancelSummaryEdit');
+
       if (updatedEl) {
         updatedEl.textContent = activeInterviewSummary?.updatedAt
           ? `마지막 저장: ${activeInterviewSummary.updatedAt}`
           : '';
       }
+
+      if (content && !isEditingInterviewSummary) {
+        // 등록 완료된 상태: 스크롤 없이 전체 내용 표시 + [수정] [삭제] 버튼
+        if (readBox) {
+          readBox.textContent = content;
+          readBox.classList.remove('hidden');
+        }
+        if (viewActions) viewActions.classList.remove('hidden');
+        if (editBox) editBox.classList.add('hidden');
+      } else {
+        // 미등록 또는 수정 중인 상태: 입력창 + [총평 저장]
+        if (readBox) readBox.classList.add('hidden');
+        if (viewActions) viewActions.classList.add('hidden');
+        if (editBox) editBox.classList.remove('hidden');
+        if (inputEl) {
+          inputEl.value = content;
+          const lineCount = Math.max(4, Math.min(12, content.split('\n').length + Math.ceil(content.length / 45)));
+          inputEl.rows = lineCount;
+        }
+        if (cancelBtn) {
+          cancelBtn.classList.toggle('hidden', !content);
+        }
+      }
+    }
+
+    function startEditInterviewSummary() {
+      isEditingInterviewSummary = true;
+      renderInterviewSummaryBox();
+      const inputEl = document.getElementById('interviewSummaryInput');
+      if (inputEl) inputEl.focus();
+    }
+
+    function cancelEditInterviewSummary() {
+      isEditingInterviewSummary = false;
+      renderInterviewSummaryBox();
     }
 
     async function saveInterviewSummary() {
       if (!activeInterviewEmp || !activeInterviewPin) return;
       const content = document.getElementById('interviewSummaryInput').value.trim();
+      if (!content) {
+        showToast('총평 내용을 입력해 주세요.', true);
+        return;
+      }
       const btn = document.getElementById('btnSaveInterviewSummary');
       if (btn) {
         btn.disabled = true;
@@ -3090,6 +3172,7 @@
           return;
         }
         activeInterviewSummary = data.summary || { content, updatedAt: '' };
+        isEditingInterviewSummary = false;
         renderInterviewSummaryBox();
         showToast('전체 총평이 저장되었습니다.');
       } catch {
@@ -3100,6 +3183,41 @@
           btn.textContent = '총평 저장';
         }
       }
+    }
+
+    function deleteInterviewSummary() {
+      if (!activeInterviewEmp) return;
+      const targetEmpId = activeInterviewEmp.empId;
+      const targetEmpName = activeInterviewEmp.name;
+      openPinConfirmModal(
+        '전체 총평 삭제 확인',
+        `<strong>${targetEmpName}</strong> 상담사의 전체 총평을 삭제합니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        async (confirmPin) => {
+          try {
+            const resp = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'save_interview_summary',
+                empId: targetEmpId,
+                content: '',
+                confirmPin,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+              showToast(data.error || '삭제 비밀번호가 일치하지 않습니다.', true);
+              return;
+            }
+            activeInterviewSummary = { content: '', updatedAt: '' };
+            isEditingInterviewSummary = false;
+            renderInterviewSummaryBox();
+            showToast('전체 총평이 삭제되었습니다.');
+          } catch {
+            showToast('총평 삭제 중 오류가 발생했습니다.', true);
+          }
+        }
+      );
     }
 
     function renderDraftInterviewAttachments() {
@@ -3261,6 +3379,7 @@
             activeInterviewPin = confirmPin;
             activeInterviewLogs = Array.isArray(data.logs) ? data.logs : [];
             activeInterviewSummary = data.summary || { content: '', updatedAt: '' };
+            isEditingInterviewSummary = false;
 
             const resignedTag = isResignedEmp(emp) ? ' · 퇴사자' : '';
             document.getElementById('interviewTargetSubtitle').textContent =
