@@ -1344,6 +1344,12 @@
           if (!loadedBuildId && data.buildId) {
             loadedBuildId = data.buildId;
           }
+          if (data.serverDate) {
+            todayDate = data.serverDate;
+          }
+          if (data.serverTimestampMs) {
+            serverTimeOffsetMs = data.serverTimestampMs - Date.now();
+          }
           employees = (data.employees || []).filter((e) => e.status !== 'RESIGNED');
           dailyMap = data.daily || {};
           renderEmpHeaderInfo();
