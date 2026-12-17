@@ -1416,6 +1416,68 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    // 10. 기존 DB 식사 시작 시각을 정시(HH:00:00) 기준으로 일괄 보정 (관리자 비밀번호 1441 확인)
+    if (action === 'migrate_meals_to_hour') {
+      const { confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const updateRecMeals = (rec) => {
+        if (!rec || !Array.isArray(rec.meals) || rec.meals.length === 0) return false;
+        let changed = false;
+        for (const m of rec.meals) {
+          if (!m || !m.startTime) continue;
+          const oldStart = m.startTime;
+          const newStart = snapMealStartToHour(oldStart);
+          const newDur = m.endTime ? calcDurationMinutes(newStart, m.endTime) : 0;
+          if (oldStart !== newStart || m.durationMin !== newDur) {
+            if (!m.actualStartTime) m.actualStartTime = oldStart;
+            m.startTime = newStart;
+            m.durationMin = newDur;
+            changed = true;
+          }
+        }
+        return changed;
+      };
+
+      const empKeys = await kvScanKeys('ssg_att:emp_daily:*');
+      const legacyKeys = await kvScanKeys('ssg_att:daily:*');
+      let updatedEmpCount = 0;
+      let updatedLegacyCount = 0;
+
+      for (const k of empKeys) {
+        const rec = await kvGet(k);
+        if (!rec || rec._deleted) continue;
+        if (updateRecMeals(rec)) {
+          await kvSet(k, rec);
+          updatedEmpCount++;
+        }
+      }
+
+      for (const k of legacyKeys) {
+        const dayMap = await kvGet(k);
+        if (!dayMap || typeof dayMap !== 'object') continue;
+        let mapChanged = false;
+        for (const empId of Object.keys(dayMap)) {
+          if (updateRecMeals(dayMap[empId])) {
+            mapChanged = true;
+            updatedLegacyCount++;
+          }
+        }
+        if (mapChanged) {
+          await kvSet(k, dayMap);
+        }
+      }
+
+      return res.status(200).json({
+        ok: true,
+        scannedEmpKeys: empKeys.length,
+        scannedLegacyKeys: legacyKeys.length,
+        updatedEmpCount,
+        updatedLegacyCount,
+      });
+    }
+
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });
   } catch (err) {
     console.error('Attendance API error:', err);
