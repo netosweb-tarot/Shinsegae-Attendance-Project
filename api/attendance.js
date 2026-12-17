@@ -376,11 +376,28 @@ function timeStrToSeconds(timeStr) {
 
 function calcDurationMinutes(startTime, endTime) {
   if (!startTime || !endTime) return 0;
-  let diffSec = timeStrToSeconds(endTime) - timeStrToSeconds(startTime);
+  const s = timeStrToSeconds(startTime);
+  const e = timeStrToSeconds(endTime);
+  if (e < s && s - e <= 600) {
+    return 0;
+  }
+  let diffSec = e - s;
   if (diffSec < 0) {
     diffSec += 24 * 3600;
   }
   return Math.floor(diffSec / 60);
+}
+
+// 식사 시작 시각을 정시(HH:00:00)로 자동 보정 (매시 50분~59분은 다음 정시, 00분~49분은 현재 시의 정시)
+function snapMealStartToHour(timeStr) {
+  const parts = String(timeStr || '').split(':').map(Number);
+  if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return timeStr;
+  let hh = parts[0];
+  const mm = parts[1];
+  if (mm >= 50) {
+    hh = (hh + 1) % 24;
+  }
+  return `${String(hh).padStart(2, '0')}:00:00`;
 }
 
 async function getEmployees() {
@@ -624,11 +641,13 @@ export default async function handler(req, res) {
           if (record.meals.length >= 1) {
             return res.status(400).json({ error: '식사는 하루 1회만 기록할 수 있습니다.' });
           }
-          // 식사 시작
+          // 식사 시작 (교대 식사 밀림 방지를 위해 시작 시각을 정시 HH:00:00 기준으로 기록)
+          const mealStartHour = snapMealStartToHour(timeStr);
           record.meals = [
             {
               id: `meal_${Date.now()}`,
-              startTime: timeStr,
+              startTime: mealStartHour,
+              actualStartTime: timeStr,
               endTime: '',
               durationMin: 0,
             },

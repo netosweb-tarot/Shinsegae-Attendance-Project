@@ -690,6 +690,7 @@
       const s = timeToSec(startTime);
       const e = timeToSec(endTime);
       if (s === null || e === null) return null;
+      if (e < s && s - e <= 600) return 0;
       return e >= s ? e - s : e + 86400 - s;
     }
 
@@ -816,7 +817,14 @@
         lblMeal.textContent = '식사중';
         const s = timeToSec(activeMeal.startTime);
         const c = timeToSec(currentTimeStr);
-        const elapsed = s !== null && c !== null ? (c >= s ? c - s : c + 86400 - s) : 0;
+        const elapsed =
+          s !== null && c !== null
+            ? c >= s
+              ? c - s
+              : s - c <= 600
+              ? 0
+              : c + 86400 - s
+            : 0;
         subMeal.textContent = `${formatElapsed(elapsed)} (종료클릭)`;
         subMeal.classList.remove('hidden');
       } else if (rec?.meals?.length > 0) {
@@ -1463,8 +1471,12 @@
             const open = data.record?.rests?.some((r) => !r.endTime);
             showToast(open ? `${cur.name}님 휴식을 시작합니다.` : `${cur.name}님 휴식이 종료되었습니다.`);
           } else if (actualPunchType === 'MEAL_TOGGLE') {
-            const open = data.record?.meals?.some((m) => !m.endTime);
-            showToast(open ? `${cur.name}님 식사를 시작합니다.` : `${cur.name}님 식사가 종료되었습니다.`);
+            const openMeal = data.record?.meals?.find((m) => !m.endTime);
+            showToast(
+              openMeal
+                ? `${cur.name}님 식사를 시작합니다. (정시 기준: ${openMeal.startTime})`
+                : `${cur.name}님 식사가 종료되었습니다.`
+            );
           } else if (actualPunchType === 'CANCEL_MEAL') {
             showToast(`${cur.name}님 식사 기록이 삭제(초기화)되었습니다.`);
           }

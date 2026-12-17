@@ -953,6 +953,7 @@
       const s = timeToSec(startTime);
       const e = timeToSec(endTime);
       if (s === null || e === null) return null;
+      if (e < s && s - e <= 600) return 0;
       return e >= s ? e - s : e + 86400 - s;
     }
 
