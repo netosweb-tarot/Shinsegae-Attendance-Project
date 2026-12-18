@@ -1863,6 +1863,7 @@
                 <button type="button" onclick="viewResignedStats('${emp.empId}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold transition-all">근태 조회</button>
                 <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-all">소원 수리</button>
                 <button type="button" onclick="openInterviewModal('${emp.empId}')" class="px-2.5 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-600 text-violet-700 hover:text-white border border-violet-200 text-xs font-bold transition-all">면담 일지</button>
+                <button type="button" onclick="restoreEmployee('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-all">복귀</button>
                 <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-xs font-bold transition-all">삭제</button>
               `
               : `
@@ -1926,7 +1927,8 @@
                     <button type="button" onclick="viewResignedStats('${emp.empId}')" class="py-2.5 rounded-xl bg-sky-50 active:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold">근태 조회</button>
                     <button type="button" onclick="viewResignedWishes('${emp.empId}')" class="py-2.5 rounded-xl bg-indigo-50 active:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold">소원 수리</button>
                     <button type="button" onclick="openInterviewModal('${emp.empId}')" class="py-2.5 rounded-xl bg-violet-50 active:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold">면담 일지</button>
-                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="py-2.5 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold">삭제</button>
+                    <button type="button" onclick="restoreEmployee('${emp.empId}', '${emp.name}', '${emp.seatNo}')" class="py-2.5 rounded-xl bg-emerald-50 active:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold">복귀</button>
+                    <button type="button" onclick="deleteEmployee('${emp.empId}', '${emp.name}', true)" class="col-span-2 py-2.5 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold">영구 삭제</button>
                   </div>
                 `
                 : `
@@ -2182,6 +2184,41 @@
       } catch {
         showToast('서버 통신 오류가 발생했습니다.', true);
       }
+    }
+
+    function restoreEmployee(empId, name, seatNo) {
+      openPinConfirmModal(
+        '퇴사자 복귀 (재직 전환) 확인',
+        `<strong>${name} (${empId} · No. ${seatNo})</strong> 상담사를 재직자 명단으로 복귀합니다.<br/>• 기존 ID와 과거 근태·소원수리·면담일지 기록이 그대로 유지됩니다.<br/>• PC 고정은 미설정 상태로 복귀되므로 해당 PC에서 초기 설정을 진행해 주세요.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        async (confirmPin) => {
+          try {
+            const resp = await fetch('/api/attendance', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'restore_employee',
+                empId,
+                confirmPin,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+              showToast(data.error || '복귀 처리 실패', true);
+              return;
+            }
+            employees = data.employees || [];
+            renderEmpManageTable();
+            renderEmpFilterButtons();
+            renderStatsTable();
+            updateWishBadge();
+            renderWishFilterButtons();
+            renderAdminWishList();
+            showToast(`${name} 상담사가 재직자 명단으로 복귀되었습니다.`);
+          } catch {
+            showToast('복귀 처리 중 서버 오류가 발생했습니다.', true);
+          }
+        }
+      );
     }
 
     function deleteEmployee(empId, name, isResigned = false) {

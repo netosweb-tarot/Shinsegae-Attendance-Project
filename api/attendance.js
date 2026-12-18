@@ -960,6 +960,37 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, employees });
     }
 
+    if (action === 'restore_employee') {
+      const { empId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '복귀 처리 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetEmpId = String(empId || '').trim();
+      const employees = await getEmployees();
+      const idx = employees.findIndex((e) => e.empId === targetEmpId);
+      if (idx === -1) {
+        return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
+      }
+      const target = employees[idx];
+      const conflict = employees.find(
+        (e) => e.empId !== targetEmpId && isActiveEmp(e) && String(e.seatNo) === String(target.seatNo)
+      );
+      if (conflict) {
+        return res.status(409).json({
+          error: `현재 재직 중인 ${conflict.name} 상담사가 No. ${target.seatNo} 자리를 사용 중입니다. 먼저 해당 상담사를 퇴사 처리하거나 자리번호를 변경해 주세요.`,
+        });
+      }
+      employees[idx] = {
+        ...target,
+        status: 'ACTIVE',
+        resignedAt: '',
+        lockToken: '',
+        lockedAt: '',
+      };
+      await kvSet('ssg_att:employees', employees);
+      return res.status(200).json({ ok: true, employees });
+    }
+
     if (action === 'delete_employee') {
       const { empId, confirmPin } = body;
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
