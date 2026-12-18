@@ -815,9 +815,9 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: '초기화 비밀번호가 일치하지 않습니다.' });
       }
       const employees = await getEmployees();
-      const idx = employees.findIndex(
-        (e) => (empId && e.empId === empId) || (seatNo && String(e.seatNo) === String(seatNo))
-      );
+      const idx = empId
+        ? employees.findIndex((e) => e.empId === empId)
+        : employees.findIndex((e) => isActiveEmp(e) && seatNo && String(e.seatNo) === String(seatNo));
       if (idx === -1) {
         return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
       }
