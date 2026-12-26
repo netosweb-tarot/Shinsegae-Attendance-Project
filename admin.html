@@ -612,7 +612,7 @@
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200">
       <div class="header-bright px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">📊 월별 근태 현황 (인사팀 제출용)</h3>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">📊 월별 근태 현황</h3>
           <p class="text-[11px] font-semibold text-slate-500 mt-0.5">열람·다운로드는 바로 가능하며, 업로드·메모·삭제 시 관리자 비밀번호를 확인합니다.</p>
         </div>
         <button type="button" onclick="closeMonthlyReportsModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-1.5">✕</button>
@@ -837,7 +837,7 @@
               type="button"
               onclick="openMonthlyReportsModal()"
               class="inline-flex px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
-              title="인사팀 제출용 월별 근태 현황 PDF 및 엑셀 파일을 업로드하고 열람합니다."
+              title="월별 근태 현황 PDF 및 엑셀 파일을 업로드하고 열람합니다."
             >
               <span>📊 근태 현황</span>
             </button>
@@ -2842,21 +2842,16 @@
     function selectMonthlyReportMonth(month) {
       monthlyReportSelectedMonth = Number(month);
       renderMonthlyReportsModal();
-      const targetYm = `${monthlyReportSelectedYear}-${String(monthlyReportSelectedMonth).padStart(2, '0')}`;
-      const card = document.getElementById(`monthlyCard_${targetYm}`);
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
     }
 
     function renderMonthlyReportsModal() {
-      const curYear = Number(String(todayDate || '').slice(0, 4)) || new Date().getFullYear();
-      const yearSet = new Set([curYear - 1, curYear, curYear + 1, monthlyReportSelectedYear]);
+      const curYear = Math.max(2026, Number(String(todayDate || '').slice(0, 4)) || new Date().getFullYear());
+      const yearSet = new Set([curYear, curYear + 1, Math.max(2026, monthlyReportSelectedYear)]);
       Object.keys(monthlyReportsMap || {}).forEach((ym) => {
         const y = Number(String(ym).slice(0, 4));
-        if (y >= 2020 && y <= 2100) yearSet.add(y);
+        if (y >= 2026 && y <= 2100) yearSet.add(y);
       });
-      const years = Array.from(yearSet).sort((a, b) => b - a);
+      const years = Array.from(yearSet).sort((a, b) => a - b);
 
       const yearTabsEl = document.getElementById('monthlyReportYearTabs');
       if (yearTabsEl) {
@@ -2916,21 +2911,25 @@
       const listEl = document.getElementById('monthlyReportsListContainer');
       if (!listEl) return;
 
-      const yearEntries = Object.values(monthlyReportsMap || {})
-        .filter((e) => e && String(e.ym || '').startsWith(`${monthlyReportSelectedYear}-`))
-        .filter((e) => (Array.isArray(e.files) && e.files.length > 0) || String(e.memo || '').trim())
-        .sort((a, b) => String(b.ym || '').localeCompare(String(a.ym || '')));
+      const selectedYm = `${monthlyReportSelectedYear}-${String(monthlyReportSelectedMonth).padStart(2, '0')}`;
+      const selectedEntry = monthlyReportsMap?.[selectedYm];
+      const hasSelectedContent =
+        selectedEntry &&
+        ((Array.isArray(selectedEntry.files) && selectedEntry.files.length > 0) ||
+          String(selectedEntry.memo || '').trim());
 
-      if (yearEntries.length === 0) {
+      if (!hasSelectedContent) {
         listEl.innerHTML = `
           <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center space-y-2">
             <div class="text-2xl">📂</div>
-            <p class="text-sm font-bold text-slate-700">${monthlyReportSelectedYear}년에 등록된 근태 현황 파일이 없습니다.</p>
-            <p class="text-xs text-slate-500">위에서 월을 선택한 뒤 <b>[📤 PDF · 엑셀 업로드]</b> 버튼으로 인사팀 제출용 파일을 올려주세요.</p>
+            <p class="text-sm font-bold text-slate-700">${monthlyReportSelectedYear}년 ${monthlyReportSelectedMonth}월에 등록된 근태 현황 파일이 없습니다.</p>
+            <p class="text-xs text-slate-500">위의 <b>[📤 PDF · 엑셀 업로드]</b> 버튼으로 파일을 올려주세요.</p>
           </div>
         `;
         return;
       }
+
+      const yearEntries = [selectedEntry];
 
       listEl.innerHTML = yearEntries
         .map((entry) => {
