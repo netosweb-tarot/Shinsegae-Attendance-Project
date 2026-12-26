@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <style>
     body {
       font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -519,6 +520,54 @@
     </div>
   </div>
 
+  <!-- 보고서 저장 형식 선택 모달 (엑셀 / PDF) -->
+  <div id="reportExportModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4" onclick="if(event.target===this) closeReportExportModal()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200">
+      <div class="header-bright px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">📄 근태 관리 보고서 저장</h3>
+          <p id="reportExportPeriodLabel" class="text-[11px] font-semibold text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeReportExportModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label for="reportAuthorInput" class="block text-xs font-bold text-slate-600 mb-1.5">작성자 표기</label>
+          <input
+            id="reportAuthorInput"
+            type="text"
+            maxlength="20"
+            placeholder="홍 성진"
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+        <div class="grid grid-cols-1 gap-2.5">
+          <button
+            type="button"
+            id="btnExportReportXlsx"
+            onclick="exportReportAsExcel()"
+            class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <span>📊</span>
+            <span>엑셀로 저장 (.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            id="btnExportReportPdf"
+            onclick="exportReportAsPdf()"
+            class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <span>📄</span>
+            <span>PDF로 저장 (.pdf)</span>
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-500 text-center leading-relaxed">
+          휴게시간은 10분 초과(미준수) 내역만 보고서에 포함됩니다.
+        </p>
+      </div>
+    </div>
+  </div>
+
   <!-- 이미지 확대 보기 라이트박스 모달 -->
   <div id="imageLightboxModal" class="fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-xs hidden flex-col items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeImageLightbox()">
     <div class="w-full max-w-4xl flex items-center justify-between gap-3 mb-2.5 text-white">
@@ -647,7 +696,7 @@
               </button>
               <button
                 type="button"
-                onclick="downloadExcel(true)"
+                onclick="openReportExportModal()"
                 class="sm:hidden px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
               >
                 <span>📄 보고서</span>
@@ -672,9 +721,9 @@
             </button>
             <button
               type="button"
-              onclick="downloadExcel(true)"
+              onclick="openReportExportModal()"
               class="inline-flex px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
-              title="휴게시간은 10분 초과(미준수) 내역만 추려서 보고서 엑셀로 저장합니다."
+              title="휴게시간은 10분 초과(미준수) 내역만 추려서 엑셀 또는 PDF 보고서로 저장합니다."
             >
               <span>📄 보고서</span>
             </button>
@@ -1704,11 +1753,72 @@
       return result;
     }
 
-    async function downloadExcel(isReportMode = false) {
+    function getReportMeta() {
       const sDate = document.getElementById('startDateInput').value || todayDate;
       const eDate = document.getElementById('endDateInput').value || sDate;
       const periodText = document.getElementById('statPeriodText').textContent;
       const workerText = document.getElementById('statWorkerText').textContent;
+      const [yyyy, mm] = String(eDate || sDate || todayDate).split('-');
+      const monthNum = parseInt(mm, 10) || new Date().getMonth() + 1;
+      const yearNum = yyyy || new Date().getFullYear();
+      const reportTitle = `${yearNum}년 ${monthNum}월 근태 관리 보고서`;
+      const inputEl = document.getElementById('reportAuthorInput');
+      const savedAuthor = localStorage.getItem('ssg_report_author') || '홍 성진';
+      const author = (inputEl && inputEl.value.trim()) ? inputEl.value.trim() : savedAuthor;
+      return { sDate, eDate, periodText, workerText, reportTitle, author };
+    }
+
+    function openReportExportModal() {
+      const modal = document.getElementById('reportExportModal');
+      const authorInput = document.getElementById('reportAuthorInput');
+      const savedAuthor = localStorage.getItem('ssg_report_author') || '홍 성진';
+      if (authorInput) authorInput.value = savedAuthor;
+      const meta = getReportMeta();
+      const labelEl = document.getElementById('reportExportPeriodLabel');
+      if (labelEl) labelEl.textContent = `${meta.reportTitle} · ${meta.sDate} ~ ${meta.eDate}`;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeReportExportModal() {
+      const modal = document.getElementById('reportExportModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function exportReportAsExcel() {
+      const authorInput = document.getElementById('reportAuthorInput');
+      if (authorInput && authorInput.value.trim()) {
+        localStorage.setItem('ssg_report_author', authorInput.value.trim());
+      }
+      closeReportExportModal();
+      await downloadExcel(true);
+    }
+
+    async function exportReportAsPdf() {
+      const authorInput = document.getElementById('reportAuthorInput');
+      if (authorInput && authorInput.value.trim()) {
+        localStorage.setItem('ssg_report_author', authorInput.value.trim());
+      }
+      const btn = document.getElementById('btnExportReportPdf');
+      const origHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳</span><span>PDF 생성 중...</span>';
+      }
+      try {
+        await downloadReportPdf();
+        closeReportExportModal();
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+        }
+      }
+    }
+
+    async function downloadExcel(isReportMode = false) {
+      const { sDate, eDate, periodText, workerText, reportTitle, author } = getReportMeta();
 
       if (typeof ExcelJS === 'undefined') {
         showToast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.', true);
@@ -1721,12 +1831,37 @@
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet(sheetTitle, {
         views: [{ showGridLines: true }],
+        pageSetup: isReportMode
+          ? {
+              paperSize: 9,
+              orientation: 'portrait',
+              fitToPage: true,
+              fitToWidth: 1,
+              fitToHeight: 0,
+              horizontalCentered: true,
+              margins: {
+                left: 0.19685,
+                right: 0.19685,
+                top: 0.3937,
+                bottom: 0.19685,
+                header: 0,
+                footer: 0,
+              },
+              printTitlesRow: '5:6',
+            }
+          : {
+              paperSize: 9,
+              orientation: 'landscape',
+              fitToPage: true,
+              fitToWidth: 1,
+              fitToHeight: 0,
+            },
       });
 
       const totalCols = isReportMode ? 12 : 13;
       const lastColLetter = isReportMode ? 'L' : 'M';
 
-      // 보고서 모드: 휴게간격 제외 A~L (12개 칼럼) / 일반 엑셀: 휴게간격 포함 A~M (13개 칼럼)
+      // 보고서 모드: 참고 양식(A~L 12개 칼럼, L열 너비 46) / 일반 엑셀: 휴게간격 포함 A~M (13개 칼럼)
       sheet.columns = isReportMode
         ? [
             { key: 'c1', width: 14 }, // A: 상담사ID
@@ -1740,7 +1875,7 @@
             { key: 'c9', width: 12 }, // I: 휴게 시작
             { key: 'c10', width: 12 }, // J: 휴게 끝
             { key: 'c11', width: 10 }, // K: 휴게 시간
-            { key: 'c12', width: 34 }, // L: 초과 사유
+            { key: 'c12', width: 46 }, // L: 초과 사유
           ]
         : [
             { key: 'c1', width: 14 }, // A: 상담사ID
@@ -1758,57 +1893,53 @@
             { key: 'c13', width: 34 }, // M: 초과 사유
           ];
 
-      const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
-      const thinBorder = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      };
-      const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        left: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        right: { style: 'thin', color: { argb: 'FF94A3B8' } },
-      };
-
-      sheet.mergeCells(`A1:${lastColLetter}1`);
-      const titleCell = sheet.getCell('A1');
-      titleCell.value = sheetTitle;
-      titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
-      titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-      sheet.getRow(1).height = 32;
-
-      sheet.getRow(2).height = 10;
-
-      sheet.mergeCells(`A3:${lastColLetter}3`);
-      const deptCell = sheet.getCell('A3');
-      deptCell.value = '구분 : 신세계 주차 통합 센터';
-      deptCell.font = { ...baseFont, size: 10, bold: false };
-      deptCell.alignment = { vertical: 'middle', horizontal: 'left' };
-      sheet.getRow(3).height = 20;
-
-      sheet.mergeCells('A4:D4');
-      const periodCell = sheet.getCell('A4');
-      periodCell.value = periodText;
-      periodCell.font = { ...baseFont, size: 10, bold: false };
-      periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
-
-      sheet.mergeCells(`E4:${lastColLetter}4`);
-      const workerCell = sheet.getCell('E4');
-      workerCell.value = workerText;
-      workerCell.font = { ...baseFont, size: 10, bold: false };
-      workerCell.alignment = { vertical: 'middle', horizontal: 'left' };
-      sheet.getRow(4).height = 20;
-
-      sheet.getRow(5).height = 10;
-
-      const hRow1 = sheet.getRow(6);
-      const hRow2 = sheet.getRow(7);
-      hRow1.height = 22;
-      hRow2.height = 22;
-
       if (isReportMode) {
+        const blackFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF000000' } };
+        const blackThinBorder = {
+          top: { style: 'thin', color: { argb: 'FF000000' } },
+          left: { style: 'thin', color: { argb: 'FF000000' } },
+          bottom: { style: 'thin', color: { argb: 'FF000000' } },
+          right: { style: 'thin', color: { argb: 'FF000000' } },
+        };
+
+        // Row 1: 제목 (20pt Bold 검정, 높이 40)
+        sheet.mergeCells('A1:L1');
+        const titleCell = sheet.getCell('A1');
+        titleCell.value = reportTitle;
+        titleCell.font = { name: '맑은 고딕', size: 20, bold: true, color: { argb: 'FF000000' } };
+        titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+        sheet.getRow(1).height = 40;
+
+        // Row 2: 구분 (10pt 검정, 높이 20)
+        sheet.mergeCells('A2:L2');
+        const deptCell = sheet.getCell('A2');
+        deptCell.value = '구분 : 신세계 주차 통합 센터';
+        deptCell.font = { ...blackFont };
+        deptCell.alignment = { vertical: 'middle', horizontal: 'left' };
+        sheet.getRow(2).height = 20;
+
+        // Row 3: 기간(좌) + 작성자(우) (10pt 검정, 높이 20)
+        sheet.mergeCells('A3:D3');
+        const periodCell = sheet.getCell('A3');
+        periodCell.value = periodText;
+        periodCell.font = { ...blackFont };
+        periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+        sheet.mergeCells('E3:L3');
+        const authorCell = sheet.getCell('E3');
+        authorCell.value = `작성자 : ${author}`;
+        authorCell.font = { ...blackFont };
+        authorCell.alignment = { vertical: 'middle', horizontal: 'right' };
+        sheet.getRow(3).height = 20;
+
+        // Row 4: 빈 여백 행 (높이 10)
+        sheet.getRow(4).height = 10;
+
+        // Row 5~6: 표 헤더 (배경 #E2E8F0, 10pt Bold 검정, 실선 검정 테두리)
+        const hRow1 = sheet.getRow(5);
+        const hRow2 = sheet.getRow(6);
+        hRow1.height = 22;
+        hRow2.height = 22;
         hRow1.values = [
           '상담사ID',
           '상담사명',
@@ -1824,7 +1955,148 @@
           '초과 사유',
         ];
         hRow2.values = ['', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', ''];
+
+        sheet.mergeCells('A5:A6');
+        sheet.mergeCells('B5:B6');
+        sheet.mergeCells('C5:C6');
+        sheet.mergeCells('D5:D6');
+        sheet.mergeCells('E5:E6');
+        sheet.mergeCells('F5:H5');
+        sheet.mergeCells('I5:K5');
+        sheet.mergeCells('L5:L6');
+
+        for (let r = 5; r <= 6; r++) {
+          const row = sheet.getRow(r);
+          for (let c = 1; c <= 12; c++) {
+            const cell = row.getCell(c);
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF000000' } };
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFE2E8F0' },
+            };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            cell.border = blackThinBorder;
+          }
+        }
+
+        // 보고서 초과 강조: #FCE4D6 배경 + 10pt Bold 검정 글자 (참고 양식과 동일)
+        const applyReportStatusStyle = (cell, status) => {
+          if (status === 'orange') {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFFCE4D6' },
+            };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF000000' } };
+          }
+        };
+
+        exportRows.forEach((r, idx) => {
+          const rowIndex = 7 + idx;
+          const row = sheet.getRow(rowIndex);
+
+          if (r.isSeparator) {
+            row.height = 10;
+            return;
+          }
+
+          const isBlockFirst = idx === 0 || Boolean(exportRows[idx - 1]?.isSeparator);
+          const isBlockLast = idx === exportRows.length - 1 || Boolean(exportRows[idx + 1]?.isSeparator);
+          const rowBorder = {
+            top: { style: isBlockFirst ? 'thin' : 'hair', color: { argb: 'FF000000' } },
+            bottom: { style: isBlockLast ? 'thin' : 'hair', color: { argb: 'FF000000' } },
+            left: { style: 'thin', color: { argb: 'FF000000' } },
+            right: { style: 'thin', color: { argb: 'FF000000' } },
+          };
+
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
+          row.height = calcExcelRowHeight(reasonTextForExcel, 46, 22, 16.5);
+          row.values = [
+            r.empId || '',
+            r.empName || '',
+            r.workDate || '',
+            r.inTime || '',
+            r.outTime || '',
+            r.mStart || '',
+            r.mEnd || '',
+            r.mDur || '',
+            r.rStart || '',
+            r.rEnd || '',
+            r.rDur || '',
+            reasonTextForExcel,
+          ];
+
+          for (let c = 1; c <= 12; c++) {
+            const cell = row.getCell(c);
+            cell.font = { ...blackFont };
+            cell.alignment = {
+              vertical: 'middle',
+              horizontal: c === 12 ? 'left' : 'center',
+              wrapText: c === 12,
+            };
+            cell.border = rowBorder;
+          }
+
+          applyReportStatusStyle(row.getCell(4), r.inStatus);
+          applyReportStatusStyle(row.getCell(6), r.mStatus);
+          applyReportStatusStyle(row.getCell(7), r.mStatus);
+          applyReportStatusStyle(row.getCell(8), r.mStatus);
+          applyReportStatusStyle(row.getCell(9), r.rStatus);
+          applyReportStatusStyle(row.getCell(10), r.rStatus);
+          applyReportStatusStyle(row.getCell(11), r.rStatus);
+        });
       } else {
+        const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
+        const thinBorder = {
+          top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        };
+        const headerBorder = {
+          top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+          left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+          bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+          right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        };
+
+        sheet.mergeCells(`A1:${lastColLetter}1`);
+        const titleCell = sheet.getCell('A1');
+        titleCell.value = sheetTitle;
+        titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
+        titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+        sheet.getRow(1).height = 32;
+
+        sheet.getRow(2).height = 10;
+
+        sheet.mergeCells(`A3:${lastColLetter}3`);
+        const deptCell = sheet.getCell('A3');
+        deptCell.value = '구분 : 신세계 주차 통합 센터';
+        deptCell.font = { ...baseFont, size: 10, bold: false };
+        deptCell.alignment = { vertical: 'middle', horizontal: 'left' };
+        sheet.getRow(3).height = 20;
+
+        sheet.mergeCells('A4:D4');
+        const periodCell = sheet.getCell('A4');
+        periodCell.value = periodText;
+        periodCell.font = { ...baseFont, size: 10, bold: false };
+        periodCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+        sheet.mergeCells(`E4:${lastColLetter}4`);
+        const workerCell = sheet.getCell('E4');
+        workerCell.value = workerText;
+        workerCell.font = { ...baseFont, size: 10, bold: false };
+        workerCell.alignment = { vertical: 'middle', horizontal: 'left' };
+        sheet.getRow(4).height = 20;
+
+        sheet.getRow(5).height = 10;
+
+        const hRow1 = sheet.getRow(6);
+        const hRow2 = sheet.getRow(7);
+        hRow1.height = 22;
+        hRow2.height = 22;
+
         hRow1.values = [
           '상담사ID',
           '상담사명',
@@ -1841,111 +2113,89 @@
           '초과 사유',
         ];
         hRow2.values = ['', '', '', '', '', '시작', '끝', '시간', '시작', '끝', '시간', '휴게간격', ''];
-      }
 
-      sheet.mergeCells('A6:A7');
-      sheet.mergeCells('B6:B7');
-      sheet.mergeCells('C6:C7');
-      sheet.mergeCells('D6:D7');
-      sheet.mergeCells('E6:E7');
-      sheet.mergeCells('F6:H6');
-      if (isReportMode) {
-        sheet.mergeCells('I6:K6');
-        sheet.mergeCells('L6:L7');
-      } else {
+        sheet.mergeCells('A6:A7');
+        sheet.mergeCells('B6:B7');
+        sheet.mergeCells('C6:C7');
+        sheet.mergeCells('D6:D7');
+        sheet.mergeCells('E6:E7');
+        sheet.mergeCells('F6:H6');
         sheet.mergeCells('I6:L6');
         sheet.mergeCells('M6:M7');
+
+        for (let r = 6; r <= 7; r++) {
+          const row = sheet.getRow(r);
+          for (let c = 1; c <= totalCols; c++) {
+            const cell = row.getCell(c);
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFE2E8F0' },
+            };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            cell.border = headerBorder;
+          }
+        }
+
+        const applyStatusStyle = (cell, status) => {
+          if (status === 'orange') {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFFCE4D6' },
+            };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+          }
+        };
+
+        exportRows.forEach((r, idx) => {
+          const rowIndex = 8 + idx;
+          const row = sheet.getRow(rowIndex);
+
+          if (r.isSeparator) {
+            row.height = 10;
+            return;
+          }
+
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
+          row.height = calcExcelRowHeight(reasonTextForExcel, 34, 22, 16.5);
+          row.values = [
+            r.empId || '',
+            r.empName || '',
+            r.workDate || '',
+            r.inTime || '',
+            r.outTime || '',
+            r.mStart || '',
+            r.mEnd || '',
+            r.mDur || '',
+            r.rStart || '',
+            r.rEnd || '',
+            r.rDur || '',
+            r.rGap || '',
+            reasonTextForExcel,
+          ];
+
+          for (let c = 1; c <= totalCols; c++) {
+            const cell = row.getCell(c);
+            cell.font = { ...baseFont };
+            cell.alignment = {
+              vertical: 'middle',
+              horizontal: c === totalCols ? 'left' : 'center',
+              wrapText: c === totalCols,
+            };
+            cell.border = thinBorder;
+          }
+
+          applyStatusStyle(row.getCell(4), r.inStatus);
+          applyStatusStyle(row.getCell(6), r.mStatus);
+          applyStatusStyle(row.getCell(7), r.mStatus);
+          applyStatusStyle(row.getCell(8), r.mStatus);
+          applyStatusStyle(row.getCell(9), r.rStatus);
+          applyStatusStyle(row.getCell(10), r.rStatus);
+          applyStatusStyle(row.getCell(11), r.rStatus);
+        });
       }
-
-      for (let r = 6; r <= 7; r++) {
-        const row = sheet.getRow(r);
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = row.getCell(c);
-          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFE2E8F0' },
-          };
-          cell.alignment = { vertical: 'middle', horizontal: 'center' };
-          cell.border = headerBorder;
-        }
-      }
-
-      // 출근/식사/휴게 규정 초과 시에만 주황색 배경 강조 (엑셀 PDF 참고 양식과 동일한 은은한 주황색 #FCE4D6)
-      const applyStatusStyle = (cell, status) => {
-        if (status === 'orange') {
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFFCE4D6' },
-          };
-          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFC2410C' } };
-        }
-      };
-
-      exportRows.forEach((r, idx) => {
-        const rowIndex = 8 + idx;
-        const row = sheet.getRow(rowIndex);
-
-        // 상담사 블록 간 구분 빈 줄 (PDF 양식과 동일하게 블록 분리)
-        if (r.isSeparator) {
-          row.height = 10;
-          return;
-        }
-
-        const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
-        row.height = calcExcelRowHeight(reasonTextForExcel, 34, 22, 16.5);
-        row.values = isReportMode
-          ? [
-              r.empId || '',
-              r.empName || '',
-              r.workDate || '',
-              r.inTime || '',
-              r.outTime || '',
-              r.mStart || '',
-              r.mEnd || '',
-              r.mDur || '',
-              r.rStart || '',
-              r.rEnd || '',
-              r.rDur || '',
-              reasonTextForExcel,
-            ]
-          : [
-              r.empId || '',
-              r.empName || '',
-              r.workDate || '',
-              r.inTime || '',
-              r.outTime || '',
-              r.mStart || '',
-              r.mEnd || '',
-              r.mDur || '',
-              r.rStart || '',
-              r.rEnd || '',
-              r.rDur || '',
-              r.rGap || '',
-              reasonTextForExcel,
-            ];
-
-        for (let c = 1; c <= totalCols; c++) {
-          const cell = row.getCell(c);
-          cell.font = { ...baseFont };
-          cell.alignment = {
-            vertical: 'middle',
-            horizontal: c === totalCols ? 'left' : 'center',
-            wrapText: c === totalCols,
-          };
-          cell.border = thinBorder;
-        }
-
-        applyStatusStyle(row.getCell(4), r.inStatus);
-        applyStatusStyle(row.getCell(6), r.mStatus);
-        applyStatusStyle(row.getCell(7), r.mStatus);
-        applyStatusStyle(row.getCell(8), r.mStatus);
-        applyStatusStyle(row.getCell(9), r.rStatus);
-        applyStatusStyle(row.getCell(10), r.rStatus);
-        applyStatusStyle(row.getCell(11), r.rStatus);
-      });
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
@@ -1961,6 +2211,286 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    }
+
+    function buildReportHtmlMarkup() {
+      const { periodText, reportTitle, author } = getReportMeta();
+      const exportRows = buildReportRows(currentTableRows);
+      const esc = (v) =>
+        String(v || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const bodyRowsHtml = exportRows
+        .map((r, idx) => {
+          if (r.isSeparator) {
+            return `<tr class="sep-row"><td colspan="12"></td></tr>`;
+          }
+          const isBlockFirst = idx === 0 || Boolean(exportRows[idx - 1]?.isSeparator);
+          const isBlockLast = idx === exportRows.length - 1 || Boolean(exportRows[idx + 1]?.isSeparator);
+          const trClass = [
+            'data-row',
+            isBlockFirst ? 'block-first' : '',
+            isBlockLast ? 'block-last' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const reasonHtml = esc(String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]')).replace(
+            /\n/g,
+            '<br/>'
+          );
+          const inCls = r.inStatus === 'orange' ? 'over-cell' : '';
+          const mCls = r.mStatus === 'orange' ? 'over-cell' : '';
+          const rCls = r.rStatus === 'orange' ? 'over-cell' : '';
+
+          return `<tr class="${trClass}">
+            <td>${esc(r.empId)}</td>
+            <td>${esc(r.empName)}</td>
+            <td>${esc(r.workDate)}</td>
+            <td class="${inCls}">${esc(r.inTime)}</td>
+            <td>${esc(r.outTime)}</td>
+            <td class="${mCls}">${esc(r.mStart)}</td>
+            <td class="${mCls}">${esc(r.mEnd)}</td>
+            <td class="${mCls}">${esc(r.mDur)}</td>
+            <td class="${rCls}">${esc(r.rStart)}</td>
+            <td class="${rCls}">${esc(r.rEnd)}</td>
+            <td class="${rCls}">${esc(r.rDur)}</td>
+            <td class="reason-cell">${reasonHtml}</td>
+          </tr>`;
+        })
+        .join('');
+
+      return `
+        <div class="ssg-pdf-report">
+          <style>
+            .ssg-pdf-report {
+              width: 1080px;
+              background: #ffffff;
+              color: #000000;
+              font-family: 'Malgun Gothic', '맑은 고딕', 'Pretendard', sans-serif;
+              box-sizing: border-box;
+              padding: 0;
+              margin: 0 auto;
+            }
+            .ssg-pdf-report * {
+              box-sizing: border-box;
+            }
+            .ssg-pdf-title {
+              font-size: 28px;
+              font-weight: 700;
+              color: #000000;
+              text-align: center;
+              line-height: 1.35;
+              padding: 6px 0 10px 0;
+              margin: 0;
+            }
+            .ssg-pdf-meta-line {
+              font-size: 13px;
+              font-weight: 400;
+              color: #000000;
+              line-height: 1.5;
+              margin-bottom: 3px;
+            }
+            .ssg-pdf-meta-row {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              font-size: 13px;
+              font-weight: 400;
+              color: #000000;
+              line-height: 1.5;
+              margin-bottom: 10px;
+            }
+            .ssg-pdf-table {
+              width: 100%;
+              border-collapse: collapse;
+              table-layout: fixed;
+              font-size: 12.5px;
+              color: #000000;
+            }
+            .ssg-pdf-table thead {
+              display: table-header-group;
+            }
+            .ssg-pdf-table th {
+              background-color: #E2E8F0;
+              color: #000000;
+              font-weight: 700;
+              text-align: center;
+              vertical-align: middle;
+              border: 1px solid #000000;
+              padding: 5px 3px;
+              line-height: 1.3;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .ssg-pdf-table tr.data-row {
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+            .ssg-pdf-table tr.data-row td {
+              color: #000000;
+              text-align: center;
+              vertical-align: middle;
+              padding: 5px 3px;
+              line-height: 1.35;
+              border-left: 1px solid #000000;
+              border-right: 1px solid #000000;
+              border-top: 1px dotted #475569;
+              border-bottom: 1px dotted #475569;
+              word-break: keep-all;
+            }
+            .ssg-pdf-table tr.block-first td {
+              border-top: 1px solid #000000;
+            }
+            .ssg-pdf-table tr.block-last td {
+              border-bottom: 1px solid #000000;
+            }
+            .ssg-pdf-table td.over-cell {
+              background-color: #FCE4D6;
+              font-weight: 700;
+              color: #000000;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .ssg-pdf-table td.reason-cell {
+              text-align: left;
+              padding: 5px 6px;
+              word-break: break-word;
+            }
+            .ssg-pdf-table tr.sep-row td {
+              height: 12px;
+              padding: 0;
+              border: none !important;
+              background: transparent !important;
+            }
+          </style>
+          <div class="ssg-pdf-title">${esc(reportTitle)}</div>
+          <div class="ssg-pdf-meta-line">구분 : 신세계 주차 통합 센터</div>
+          <div class="ssg-pdf-meta-row">
+            <span>${esc(periodText)}</span>
+            <span>작성자 : ${esc(author)}</span>
+          </div>
+          <table class="ssg-pdf-table">
+            <colgroup>
+              <col style="width:7.9%" />
+              <col style="width:6.8%" />
+              <col style="width:7.3%" />
+              <col style="width:6.8%" />
+              <col style="width:6.8%" />
+              <col style="width:6.8%" />
+              <col style="width:6.8%" />
+              <col style="width:5.6%" />
+              <col style="width:6.8%" />
+              <col style="width:6.8%" />
+              <col style="width:5.6%" />
+              <col style="width:26.0%" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th rowspan="2">상담사ID</th>
+                <th rowspan="2">상담사명</th>
+                <th rowspan="2">일</th>
+                <th rowspan="2">출근시간</th>
+                <th rowspan="2">퇴근시간</th>
+                <th colspan="3">식사시간</th>
+                <th colspan="3">휴계시간</th>
+                <th rowspan="2">초과 사유</th>
+              </tr>
+              <tr>
+                <th>시작</th>
+                <th>끝</th>
+                <th>시간</th>
+                <th>시작</th>
+                <th>끝</th>
+                <th>시간</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bodyRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function downloadReportPdf() {
+      const { sDate, eDate, reportTitle } = getReportMeta();
+      const filename = `신세계_주차통합센터_근태보고서_${sDate}_${eDate}.pdf`;
+      const htmlMarkup = buildReportHtmlMarkup();
+
+      if (typeof html2pdf !== 'undefined') {
+        const host = document.createElement('div');
+        host.style.position = 'fixed';
+        host.style.left = '-10000px';
+        host.style.top = '0';
+        host.style.background = '#ffffff';
+        host.style.zIndex = '-1';
+        host.innerHTML = htmlMarkup;
+        document.body.appendChild(host);
+
+        try {
+          const targetEl = host.firstElementChild;
+          await html2pdf()
+            .set({
+              margin: [10, 5, 5, 5],
+              filename,
+              image: { type: 'jpeg', quality: 0.98 },
+              html2canvas: {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                windowWidth: 1080,
+              },
+              jsPDF: {
+                unit: 'mm',
+                format: 'a4',
+                orientation: 'portrait',
+              },
+              pagebreak: {
+                mode: ['css', 'legacy'],
+                avoid: ['tr'],
+              },
+            })
+            .from(targetEl)
+            .save();
+          showToast('보고서 PDF 파일이 저장되었습니다.');
+        } catch (err) {
+          console.error('PDF export error:', err);
+          showToast('PDF 생성 중 오류가 발생해 인쇄 창으로 전환합니다.', true);
+          openReportPrintFallback(htmlMarkup, reportTitle);
+        } finally {
+          document.body.removeChild(host);
+        }
+        return;
+      }
+
+      openReportPrintFallback(htmlMarkup, reportTitle);
+    }
+
+    function openReportPrintFallback(htmlMarkup, reportTitle) {
+      const win = window.open('', '_blank', 'width=1120,height=840');
+      if (!win) {
+        showToast('팝업이 차단되어 있습니다. 팝업 허용 후 다시 시도해 주세요.', true);
+        return;
+      }
+      win.document.write(`<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>${reportTitle}</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm 5mm 5mm 5mm; }
+    body { margin: 0; padding: 0; background: #fff; }
+    .ssg-pdf-report { width: 100% !important; }
+  </style>
+</head>
+<body>${htmlMarkup}</body>
+</html>`);
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 300);
     }
 
     let empListTab = 'ACTIVE'; // 'ACTIVE' | 'RESIGNED'
