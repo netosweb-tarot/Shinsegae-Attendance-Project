@@ -2970,15 +2970,13 @@
                           >
                             열람
                           </button>
-                          <a
-                            href="${safeUrl}"
-                            download="${safeName}"
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onclick="downloadMonthlyReportFile('${safeUrl}', '${safeName.replace(/'/g, "\\'")}')"
                             class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-all"
                           >
                             다운로드
-                          </a>
+                          </button>
                           <button
                             type="button"
                             onclick="deleteMonthlyReportFile('${ym}', '${safeId}', '${safeName.replace(/'/g, "\\'")}')"
@@ -3167,6 +3165,26 @@
           }
         }
       );
+    }
+
+    async function downloadMonthlyReportFile(url, filename) {
+      try {
+        showToast('파일 다운로드를 시작합니다...');
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('파일을 불러오지 못했습니다.');
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename || '근태현황_파일';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      } catch (err) {
+        console.error('Monthly report download error:', err);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
     }
 
     function deleteMonthlyReportFile(ym, fileId, fileName) {
