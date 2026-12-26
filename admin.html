@@ -644,7 +644,7 @@
             id="monthlyReportFileInput"
             type="file"
             multiple
-            accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp"
+            accept=".pdf,.xlsx,.xls,.xlsm,.csv,.png,.jpg,.jpeg,.webp"
             class="hidden"
             onchange="handleMonthlyReportFileInput(event)"
           />
@@ -3056,27 +3056,60 @@
       }
 
       try {
+        let uploadedCount = 0;
         for (const file of files) {
-          if (file.size > 4.4 * 1024 * 1024) {
-            showToast(`"${file.name}" 용량이 4.4MB를 초과합니다.`, true);
+          if (file.size > 50 * 1024 * 1024) {
+            showToast(`"${file.name}" 용량이 50MB를 초과합니다.`, true);
             continue;
           }
-          const uploadUrl = `/api/blob-direct?folder=monthly_reports&empId=${encodeURIComponent(targetYm)}&filename=${encodeURIComponent(file.name)}`;
-          const upRes = await fetch(uploadUrl, {
-            method: 'POST',
-            headers: {
-              'x-confirm-pin': monthlyReportSessionPin,
-              'content-type': file.type || 'application/octet-stream',
-            },
-            body: file,
-          });
-          const upData = await upRes.json();
-          if (upRes.status === 401) {
-            monthlyReportSessionPin = '';
-            throw new Error(upData.error || '관리자 비밀번호가 일치하지 않습니다.');
-          }
-          if (!upRes.ok || !upData.url) {
-            throw new Error(upData.error || '파일 업로드 실패');
+
+          let uploadedUrl = '';
+          let uploadedType = file.type || 'application/octet-stream';
+
+          if (file.size <= 4.0 * 1024 * 1024) {
+            let fileBuffer;
+            try {
+              fileBuffer = await file.arrayBuffer();
+            } catch (readErr) {
+              throw new Error(`"${file.name}" 파일을 읽을 수 없습니다. 엑셀에서 파일이 열려 있다면 닫고 다시 시도해 주세요.`);
+            }
+            const uploadUrl = `/api/blob-direct?folder=monthly_reports&empId=${encodeURIComponent(targetYm)}&filename=${encodeURIComponent(file.name)}`;
+            const upRes = await fetch(uploadUrl, {
+              method: 'POST',
+              headers: {
+                'x-confirm-pin': monthlyReportSessionPin,
+                'content-type': uploadedType,
+              },
+              body: fileBuffer,
+            });
+            const upData = await upRes.json().catch(() => ({}));
+            if (upRes.status === 401) {
+              monthlyReportSessionPin = '';
+              throw new Error(upData.error || '관리자 비밀번호가 일치하지 않습니다.');
+            }
+            if (!upRes.ok || !upData.url) {
+              throw new Error(upData.error || `파일 업로드 실패 (HTTP ${upRes.status})`);
+            }
+            uploadedUrl = upData.url;
+            uploadedType = upData.contentType || uploadedType;
+          } else {
+            // 4MB 초과 대용량 파일(최대 50MB): 브라우저 → Vercel Blob 직접 업로드
+            if (!cachedBlobUploadFn) {
+              const mod = await import('https://esm.sh/@vercel/blob@2.9.0/client');
+              cachedBlobUploadFn = mod.upload;
+            }
+            const safeName = file.name.replace(/[^\w.\-가-힣() ]+/g, '_');
+            const pathname = `monthly_reports/${targetYm}/${Date.now()}_${safeName}`;
+            const blob = await cachedBlobUploadFn(pathname, file, {
+              access: 'public',
+              handleUploadUrl: '/api/blob-upload',
+              clientPayload: JSON.stringify({
+                confirmPin: monthlyReportSessionPin,
+                empId: targetYm,
+              }),
+            });
+            uploadedUrl = blob.url;
+            uploadedType = blob.contentType || uploadedType;
           }
 
           const saveRes = await fetch('/api/attendance', {
@@ -3088,33 +3121,40 @@
               memo: memoVal,
               confirmPin: monthlyReportSessionPin,
               file: {
-                url: upData.url,
+                url: uploadedUrl,
                 name: file.name,
                 size: file.size,
-                contentType: upData.contentType || file.type || '',
+                contentType: uploadedType,
               },
             }),
           });
-          const saveData = await saveRes.json();
+          const saveData = await saveRes.json().catch(() => ({}));
           if (saveRes.status === 401) {
             monthlyReportSessionPin = '';
             throw new Error(saveData.error || '관리자 비밀번호가 일치하지 않습니다.');
           }
           if (!saveRes.ok) {
-            throw new Error(saveData.error || '목록 저장 실패');
+            throw new Error(saveData.error || `목록 저장 실패 (HTTP ${saveRes.status})`);
           }
           monthlyReportsMap = saveData.reports || monthlyReportsMap;
+          uploadedCount++;
         }
 
-        if (memoInput) memoInput.value = '';
-        const [yStr, mStr] = targetYm.split('-');
-        monthlyReportSelectedYear = Number(yStr);
-        monthlyReportSelectedMonth = Number(mStr);
-        renderMonthlyReportsModal();
-        showToast(`${yStr}년 ${Number(mStr)}월 근태 현황 파일이 업로드되었습니다.`);
+        if (uploadedCount > 0) {
+          if (memoInput) memoInput.value = '';
+          const [yStr, mStr] = targetYm.split('-');
+          monthlyReportSelectedYear = Number(yStr);
+          monthlyReportSelectedMonth = Number(mStr);
+          renderMonthlyReportsModal();
+          showToast(`${yStr}년 ${Number(mStr)}월 근태 현황 파일(${uploadedCount}개)이 업로드되었습니다.`);
+        }
       } catch (err) {
         console.error('Monthly report upload error:', err);
-        showToast(err.message || '업로드 중 오류가 발생했습니다.', true);
+        const msg =
+          err && err.name === 'TypeError' && String(err.message || '').includes('fetch')
+            ? '파일 전송에 실패했습니다. 엑셀에서 해당 파일이 열려 있다면 닫고 다시 시도해 주세요.'
+            : err?.message || '업로드 중 오류가 발생했습니다.';
+        showToast(msg, true);
       } finally {
         if (event?.target) event.target.value = '';
         if (uploadBtn) {
