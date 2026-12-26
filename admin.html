@@ -1198,6 +1198,16 @@
       return `연장 ${rem}분`;
     }
 
+    function formatOvertimeReason(overtimeMin) {
+      const m = Number(overtimeMin || 0);
+      if (m < 30) return '';
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      if (h > 0 && rem > 0) return `연장근무 (${h}시간 ${rem}분)`;
+      if (h > 0) return `연장근무 (${h}시간)`;
+      return `연장근무 (${rem}분)`;
+    }
+
     function evalOvertimeWork(clockInTime, clockOutTime, shiftType, isAutoOut) {
       if (isAutoOut || !clockInTime || !clockOutTime) {
         return { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
@@ -1527,12 +1537,16 @@
             const rStatus = rest ? evalRest(rest) : '';
             const rReason = rest?.reason || '';
 
+            const overtimeReason = first && overtimeInfo.overtimeMin >= 30 ? formatOvertimeReason(overtimeInfo.overtimeMin) : '';
             const rowReasonParts = [];
             if ((!isShiftAdj && rawInStatus === 'orange') || inReason) {
               rowReasonParts.push(`[출근] ${inReason || '미작성'}`);
             }
             if (autoOut) {
               rowReasonParts.push('[퇴근] 미타각');
+            }
+            if (overtimeReason) {
+              rowReasonParts.push(overtimeReason);
             }
             if (mStatus === 'orange' || mReason) {
               rowReasonParts.push(`[식사] ${mReason || '미작성'}`);
@@ -1555,6 +1569,10 @@
                 dayHasOvertime = true;
                 dayHasReason = true;
                 dayTipLines.push('퇴근: 미타각 (자정 자동 마감 23:59:59)');
+              }
+              if (overtimeReason) {
+                dayHasReason = true;
+                dayTipLines.push(overtimeReason);
               }
               meals.forEach((mItem) => {
                 const ms = evalMeal(mItem);
@@ -1593,6 +1611,7 @@
               isShiftAdj,
               shiftAdjText,
               overtimeLabel: overtimeInfo.label,
+              overtimeReason,
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
               mDur: meal?.startTime ? (meal.endTime ? getExactDurationMMSS(meal) : '진행중') : '',
@@ -1907,6 +1926,22 @@
           time: '23:59:59 (자정 자동 마감)',
           reason: '퇴근 버튼을 누르지 않아 자정 기준으로 자동 마감되었습니다. [수정] 버튼에서 실제 퇴근 시간을 입력할 수 있습니다.',
         });
+      } else {
+        const isAdj = Boolean(
+          rec.shiftAdjustmentApplied ||
+            detectShiftAdjustmentText(rec.clockInTime, rec.clockOutTime, emp?.shiftType)
+        );
+        if (!isAdj) {
+          const otInfo = evalOvertimeWork(rec.clockInTime, rec.clockOutTime, emp?.shiftType, false);
+          if (otInfo.overtimeMin >= 30) {
+            items.push({
+              label: '연장근무',
+              time: `${rec.clockInTime || '-'} ~ ${rec.clockOutTime || '-'}`,
+              reason: formatOvertimeReason(otInfo.overtimeMin),
+              tone: 'blue',
+            });
+          }
+        }
       }
       const meals = Array.isArray(rec.meals) ? rec.meals : [];
       meals.forEach((m) => {
@@ -2036,6 +2071,9 @@
           }
           if (isFirst && firstRow.autoOut) {
             reasonParts.push('[퇴근] 미타각');
+          }
+          if (isFirst && firstRow.overtimeReason) {
+            reasonParts.push(firstRow.overtimeReason);
           }
           if (m && (m.mStatus === 'orange' || m.mReason)) {
             reasonParts.push(`[식사] ${m.mReason || '미작성'}`);
@@ -2439,7 +2477,7 @@
             right: { style: 'thin', color: { argb: 'FF000000' } },
           };
 
-          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]');
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ (?=\[(?:출근|퇴근|식사|휴게)\]|연장근무)/g, '\n');
           row.height = calcExcelRowHeight(reasonTextForExcel, 46, 22, 16.5);
           row.values = [
             r.empId || '',
@@ -2630,7 +2668,7 @@
             return;
           }
 
-          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]');
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ (?=\[(?:출근|퇴근|식사|휴게)\]|연장근무)/g, '\n');
           row.height = calcExcelRowHeight(reasonTextForExcel, 34, 22, 16.5);
           row.values = [
             r.empId || '',
@@ -2710,7 +2748,9 @@
           ]
             .filter(Boolean)
             .join(' ');
-          const reasonHtml = esc(String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]')).replace(
+          const reasonHtml = esc(
+            String(r.rowReasonSummary || '').replace(/ \/ (?=\[(?:출근|퇴근|식사|휴게)\]|연장근무)/g, '\n')
+          ).replace(
             /\n/g,
             '<br/>'
           );
