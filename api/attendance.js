@@ -1447,6 +1447,109 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    // 9-2. 월별 근태 현황 (인사팀 제출용 PDF/엑셀 보관함) — 열람은 비밀번호 불필요, 업로드/메모/삭제만 PIN(1441) 보호
+    if (action === 'list_monthly_reports') {
+      const rawMap = (await kvGet('ssg_att:monthly_reports')) || {};
+      const reports = rawMap && typeof rawMap === 'object' ? rawMap : {};
+      return res.status(200).json({ ok: true, reports });
+    }
+
+    if (action === 'save_monthly_report_file') {
+      const { ym, file, memo, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetYm = String(ym || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(targetYm)) {
+        return res.status(400).json({ error: '올바른 연·월(YYYY-MM)을 선택해 주세요.' });
+      }
+      if (!file || typeof file.url !== 'string' || !file.url.startsWith('https://')) {
+        return res.status(400).json({ error: '업로드된 파일 정보가 올바르지 않습니다.' });
+      }
+      const rawMap = (await kvGet('ssg_att:monthly_reports')) || {};
+      const reports = rawMap && typeof rawMap === 'object' ? { ...rawMap } : {};
+      const existing =
+        reports[targetYm] && typeof reports[targetYm] === 'object'
+          ? { ...reports[targetYm], files: Array.isArray(reports[targetYm].files) ? [...reports[targetYm].files] : [] }
+          : { ym: targetYm, memo: '', files: [], updatedAt: '' };
+      if (existing.files.length >= 10) {
+        return res.status(400).json({ error: '한 달에는 최대 10개까지 파일을 보관할 수 있습니다.' });
+      }
+      const nowStr = `${nowKst.dateStr} ${nowKst.timeStr}`;
+      existing.files.unshift({
+        id: `mrep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        url: String(file.url).trim(),
+        name: String(file.name || '근태현황 파일').trim().slice(0, 200),
+        size: Number(file.size || 0),
+        contentType: String(file.contentType || '').trim().slice(0, 120),
+        uploadedAt: nowStr,
+      });
+      if (typeof memo === 'string' && memo.trim()) {
+        existing.memo = memo.trim().slice(0, 300);
+      }
+      existing.updatedAt = nowStr;
+      reports[targetYm] = existing;
+      await kvSet('ssg_att:monthly_reports', reports);
+      return res.status(200).json({ ok: true, reports });
+    }
+
+    if (action === 'save_monthly_report_memo') {
+      const { ym, memo, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetYm = String(ym || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(targetYm)) {
+        return res.status(400).json({ error: '올바른 연·월(YYYY-MM)을 선택해 주세요.' });
+      }
+      const rawMap = (await kvGet('ssg_att:monthly_reports')) || {};
+      const reports = rawMap && typeof rawMap === 'object' ? { ...rawMap } : {};
+      const existing =
+        reports[targetYm] && typeof reports[targetYm] === 'object'
+          ? { ...reports[targetYm], files: Array.isArray(reports[targetYm].files) ? [...reports[targetYm].files] : [] }
+          : { ym: targetYm, memo: '', files: [], updatedAt: '' };
+      const trimmed = String(memo || '').trim().slice(0, 300);
+      existing.memo = trimmed;
+      existing.updatedAt = `${nowKst.dateStr} ${nowKst.timeStr}`;
+      if (existing.files.length === 0 && !existing.memo) {
+        delete reports[targetYm];
+      } else {
+        reports[targetYm] = existing;
+      }
+      await kvSet('ssg_att:monthly_reports', reports);
+      return res.status(200).json({ ok: true, reports });
+    }
+
+    if (action === 'delete_monthly_report_file') {
+      const { ym, fileId, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
+      }
+      const targetYm = String(ym || '').trim();
+      const rawMap = (await kvGet('ssg_att:monthly_reports')) || {};
+      const reports = rawMap && typeof rawMap === 'object' ? { ...rawMap } : {};
+      const existing = reports[targetYm];
+      if (!existing || !Array.isArray(existing.files)) {
+        return res.status(404).json({ error: '삭제할 파일을 찾을 수 없습니다.' });
+      }
+      const targetFile = existing.files.find((f) => f && f.id === fileId);
+      if (targetFile?.url) {
+        await deleteBlobUrls([targetFile.url]);
+      }
+      const nextFiles = existing.files.filter((f) => f && f.id !== fileId);
+      if (nextFiles.length === 0 && !String(existing.memo || '').trim()) {
+        delete reports[targetYm];
+      } else {
+        reports[targetYm] = {
+          ...existing,
+          files: nextFiles,
+          updatedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
+        };
+      }
+      await kvSet('ssg_att:monthly_reports', reports);
+      return res.status(200).json({ ok: true, reports });
+    }
+
     // 10. 기존 DB 식사 시작 시각을 정시(HH:00:00) 기준으로 일괄 보정 (관리자 비밀번호 1441 확인)
     if (action === 'migrate_meals_to_hour') {
       const { confirmPin } = body;

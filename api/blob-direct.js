@@ -56,6 +56,9 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
     }
 
+    const folderRaw = String(req.query?.folder || 'interviews').replace(/[^a-zA-Z0-9_-]/g, '');
+    const allowedFolders = new Set(['interviews', 'monthly_reports']);
+    const folder = allowedFolders.has(folderRaw) ? folderRaw : 'interviews';
     const empId = String(req.query?.empId || 'common').replace(/[^a-zA-Z0-9_-]/g, '');
     const rawName = String(req.query?.filename || 'file');
     const safeName = rawName.replace(/[^\w.\-가-힣() ]+/g, '_').slice(0, 120) || 'file';
@@ -70,7 +73,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: '업로드할 파일 데이터가 비어 있습니다.' });
     }
 
-    const pathname = `interviews/${empId}/${Date.now()}_${safeName}`;
+    const pathname = `${folder}/${empId}/${Date.now()}_${safeName}`;
     const putOptions = {
       access: 'public',
       addRandomSuffix: true,
