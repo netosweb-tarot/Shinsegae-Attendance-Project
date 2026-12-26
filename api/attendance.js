@@ -1849,6 +1849,44 @@ export default async function handler(req, res) {
       });
     }
 
+    // 12. 특정 날짜 이전의 근태 기록만 완전 삭제 (상담사 명단·소원수리·면담일지·월별현황은 보존, PIN 1441 필수)
+    if (action === 'purge_attendance_before') {
+      const { beforeDate, confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '삭제 비밀번호가 일치하지 않습니다.' });
+      }
+      const cutoff = String(beforeDate || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
+        return res.status(400).json({ error: '올바른 기준 날짜(YYYY-MM-DD)를 입력해 주세요.' });
+      }
+      const [empKeys, legacyKeys] = await Promise.all([
+        kvScanKeys('ssg_att:emp_daily:*'),
+        kvScanKeys('ssg_att:daily:*'),
+      ]);
+      const targetEmpKeys = empKeys.filter((k) => {
+        const d = k.split(':')[2] || '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < cutoff;
+      });
+      const targetLegacyKeys = legacyKeys.filter((k) => {
+        const d = k.split(':')[2] || '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < cutoff;
+      });
+
+      for (const k of targetEmpKeys) {
+        await kvDel(k);
+      }
+      for (const k of targetLegacyKeys) {
+        await kvDel(k);
+      }
+
+      return res.status(200).json({
+        ok: true,
+        beforeDate: cutoff,
+        deletedEmpKeyCount: targetEmpKeys.length,
+        deletedLegacyKeyCount: targetLegacyKeys.length,
+      });
+    }
+
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });
   } catch (err) {
     console.error('Attendance API error:', err);
