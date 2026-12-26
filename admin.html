@@ -2183,21 +2183,22 @@
           applyReportStatusStyle(row.getCell(11), r.rStatus);
         });
 
-        // 하단 결재방 이미지가 등록되어 있으면 표 아래 중앙 정렬 배치
+        // 하단 결재방 이미지가 등록되어 있으면 표 우측 정렬(전체 폭의 약 58%)로 배치
         const approvalImg = getReportApprovalImg();
         if (approvalImg) {
           const match = approvalImg.match(/^data:image\/(png|jpeg|jpg);base64,/i);
           const ext = match && /jpe?g/i.test(match[1]) ? 'jpeg' : 'png';
           const dims = await loadImageDimensions(approvalImg);
-          const targetW = 1040;
+          const targetW = 740;
           const targetH = Math.max(40, Math.round(targetW * (dims.height / Math.max(1, dims.width))));
           const imgId = workbook.addImage({
             base64: approvalImg,
             extension: ext,
           });
-          const startRowZeroBased = 7 + exportRows.length + 1; // 마지막 데이터 행 아래 1줄 여백
+          const endsWithSep = exportRows.length > 0 && Boolean(exportRows[exportRows.length - 1].isSeparator);
+          const startRowZeroBased = 7 + exportRows.length - (endsWithSep ? 1 : 0); // 표 아래 1줄 여백
           sheet.addImage(imgId, {
-            tl: { col: 1.2, row: startRowZeroBased },
+            tl: { col: 6, row: startRowZeroBased },
             ext: { width: targetW, height: targetH },
           });
           // 인쇄 영역에 이미지 하단까지 포함되도록 빈 행 확보
@@ -2528,13 +2529,14 @@
               background: transparent !important;
             }
             .ssg-pdf-approval {
-              margin-top: 16px;
-              text-align: center;
+              margin-top: 14px;
+              text-align: right;
               page-break-inside: avoid;
               break-inside: avoid;
             }
             .ssg-pdf-approval img {
-              max-width: 88%;
+              width: 58%;
+              max-width: 58%;
               height: auto;
               display: inline-block;
             }
