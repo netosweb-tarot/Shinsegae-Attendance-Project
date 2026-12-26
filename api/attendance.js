@@ -1234,6 +1234,134 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, record, daily });
     }
 
+    // 7-3. 상담사별 과거 미작성 초과 사유 목록 조회 (오늘 이전 날짜 기준)
+    if (action === 'list_missing_reasons') {
+      const { empId } = body;
+      const targetEmpId = String(empId || '').trim();
+      if (!targetEmpId) {
+        return res.status(400).json({ error: '상담사 정보가 확인되지 않습니다.' });
+      }
+      const employees = await getEmployees();
+      const emp = employees.find((e) => e.empId === targetEmpId);
+      if (!emp) {
+        return res.status(404).json({ error: '상담사 정보를 찾을 수 없습니다.' });
+      }
+
+      const [empKeys, legacyKeys] = await Promise.all([
+        kvScanKeys(`ssg_att:emp_daily:*:${targetEmpId}`),
+        kvScanKeys('ssg_att:daily:*'),
+      ]);
+
+      const pastEmpKeys = empKeys.filter((k) => {
+        const d = k.split(':')[2] || '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < nowKst.dateStr;
+      });
+      const pastLegacyKeys = legacyKeys.filter((k) => {
+        const d = k.split(':')[2] || '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < nowKst.dateStr;
+      });
+
+      const allKeys = [...pastLegacyKeys, ...pastEmpKeys];
+      const allVals = allKeys.length > 0 ? await kvMGet(allKeys) : [];
+
+      const byDate = {};
+      pastLegacyKeys.forEach((k, idx) => {
+        const d = k.split(':')[2];
+        const dayMap = allVals[idx];
+        if (dayMap && typeof dayMap === 'object' && dayMap[targetEmpId] && !dayMap[targetEmpId]._deleted) {
+          byDate[d] = dayMap[targetEmpId];
+        }
+      });
+      pastEmpKeys.forEach((k, idx) => {
+        const d = k.split(':')[2];
+        const val = allVals[pastLegacyKeys.length + idx];
+        if (val !== null && val !== undefined) {
+          if (val._deleted) {
+            delete byDate[d];
+          } else {
+            byDate[d] = val;
+          }
+        }
+      });
+
+      const toSec = (t) => {
+        if (!t) return null;
+        const p = String(t).trim().split(':').map(Number);
+        if (p.length < 2 || isNaN(p[0]) || isNaN(p[1])) return null;
+        return p[0] * 3600 + p[1] * 60 + (p[2] || 0);
+      };
+      const diffSec = (sT, eT) => {
+        const s = toSec(sT);
+        const e = toSec(eT);
+        if (s === null || e === null) return null;
+        if (e < s && s - e <= 600) return 0;
+        return e >= s ? e - s : e + 86400 - s;
+      };
+      const fmtMMSS = (sec) => {
+        if (sec === null || sec < 0) return '00:00';
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      };
+
+      const items = [];
+      const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+      const inLimitSec = emp.shiftType === '석간' ? 13 * 3600 : 10 * 3600;
+
+      for (const d of sortedDates) {
+        const rec = byDate[d];
+        if (!rec) continue;
+        const isShiftAdj = Boolean(
+          rec.shiftAdjustmentApplied ||
+            detectShiftAdjustmentReason(rec.clockInTime, rec.clockOutTime, emp.shiftType)
+        );
+        if (!isShiftAdj && rec.clockInTime) {
+          const inS = toSec(rec.clockInTime);
+          if (inS !== null && inS > inLimitSec && !String(rec.clockInReason || '').trim()) {
+            items.push({
+              date: d,
+              targetType: 'CLOCK_IN',
+              targetIndex: 0,
+              label: '출근 초과',
+              timeText: rec.clockInTime,
+            });
+          }
+        }
+        const meals = Array.isArray(rec.meals) ? rec.meals : [];
+        meals.forEach((m, idx) => {
+          if (!m || !m.startTime || !m.endTime) return;
+          const ds = diffSec(m.startTime, m.endTime);
+          const isOver = ds !== null ? ds > 3600 : Number(m.durationMin || 0) > 60;
+          if (isOver && !String(m.reason || '').trim()) {
+            items.push({
+              date: d,
+              targetType: 'MEAL',
+              targetIndex: idx,
+              label: '식사 초과',
+              timeText: `${m.startTime} ~ ${m.endTime} (${fmtMMSS(ds)})`,
+            });
+          }
+        });
+        const rests = Array.isArray(rec.rests) ? rec.rests : [];
+        rests.forEach((r, idx) => {
+          if (!r || !r.startTime || !r.endTime) return;
+          const ds = diffSec(r.startTime, r.endTime);
+          const isOver = ds !== null ? ds > 600 : Number(r.durationMin || 0) > 10;
+          if (isOver && !String(r.reason || '').trim()) {
+            items.push({
+              date: d,
+              targetType: 'REST',
+              targetIndex: idx,
+              label: `휴게 #${idx + 1} 초과`,
+              timeText: `${r.startTime} ~ ${r.endTime} (${fmtMMSS(ds)})`,
+            });
+          }
+        });
+      }
+
+      return res.status(200).json({ ok: true, items });
+    }
+
     // 8. 소원 수리 (실명 건의함: 등록 / 조회 / 관리자 확인·답변 / 삭제)
     if (action === 'submit_wish') {
       const { empId, content } = body;

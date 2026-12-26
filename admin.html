@@ -1913,11 +1913,19 @@
 
       const items = [];
       const inSt = evalClockIn(rec.clockInTime, emp?.shiftType);
-      if (inSt === 'orange' || rec.clockInReason) {
+      const isAdj = Boolean(
+        rec.shiftAdjustmentApplied ||
+          detectShiftAdjustmentText(rec.clockInTime, rec.clockOutTime, emp?.shiftType)
+      );
+      if (inSt === 'orange' || rec.clockInReason || isAdj) {
         items.push({
-          label: '출근 초과',
+          label: isAdj ? '근무시간 조정' : '출근 초과',
           time: rec.clockInTime || '-',
           reason: rec.clockInReason || '',
+          editable: true,
+          targetType: 'CLOCK_IN',
+          targetIndex: 0,
+          tone: isAdj ? 'green' : 'orange',
         });
       }
       if (isAutoClockOut(rec, dateStr)) {
@@ -1925,31 +1933,32 @@
           label: '퇴근 미타각',
           time: '23:59:59 (자정 자동 마감)',
           reason: '퇴근 버튼을 누르지 않아 자정 기준으로 자동 마감되었습니다. [수정] 버튼에서 실제 퇴근 시간을 입력할 수 있습니다.',
+          editable: false,
+          tone: 'orange',
         });
-      } else {
-        const isAdj = Boolean(
-          rec.shiftAdjustmentApplied ||
-            detectShiftAdjustmentText(rec.clockInTime, rec.clockOutTime, emp?.shiftType)
-        );
-        if (!isAdj) {
-          const otInfo = evalOvertimeWork(rec.clockInTime, rec.clockOutTime, emp?.shiftType, false);
-          if (otInfo.overtimeMin >= 30) {
-            items.push({
-              label: '연장근무',
-              time: `${rec.clockInTime || '-'} ~ ${rec.clockOutTime || '-'}`,
-              reason: formatOvertimeReason(otInfo.overtimeMin),
-              tone: 'blue',
-            });
-          }
+      } else if (!isAdj) {
+        const otInfo = evalOvertimeWork(rec.clockInTime, rec.clockOutTime, emp?.shiftType, false);
+        if (otInfo.overtimeMin >= 30) {
+          items.push({
+            label: '연장근무',
+            time: `${rec.clockInTime || '-'} ~ ${rec.clockOutTime || '-'}`,
+            reason: formatOvertimeReason(otInfo.overtimeMin),
+            editable: false,
+            tone: 'blue',
+          });
         }
       }
       const meals = Array.isArray(rec.meals) ? rec.meals : [];
-      meals.forEach((m) => {
+      meals.forEach((m, idx) => {
         if (evalMeal(m) === 'orange' || m.reason) {
           items.push({
             label: '식사 초과',
             time: `${m.startTime} ~ ${m.endTime || '진행중'} (${m.endTime ? getExactDurationMMSS(m) : '진행중'})`,
             reason: m.reason || '',
+            editable: true,
+            targetType: 'MEAL',
+            targetIndex: idx,
+            tone: 'orange',
           });
         }
       });
@@ -1960,6 +1969,10 @@
             label: `휴게 #${idx + 1} 초과`,
             time: `${r.startTime} ~ ${r.endTime || '진행중'} (${r.endTime ? getExactDurationMMSS(r) : '진행중'})`,
             reason: r.reason || '',
+            editable: true,
+            targetType: 'REST',
+            targetIndex: idx,
+            tone: 'orange',
           });
         }
       });
@@ -1969,25 +1982,108 @@
         bodyEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-6">초과 사유 내역이 없습니다.</div>`;
       } else {
         bodyEl.innerHTML = items
-          .map(
-            (it) => `
-            <div class="rounded-xl border border-orange-200 bg-orange-50/40 p-3.5 space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="px-2 py-0.5 rounded-md bg-[#ffedd5] text-[#c2410c] border border-orange-300 text-[11px] font-bold">${it.label}</span>
-                <span class="font-mono text-xs font-bold text-slate-700">${it.time}</span>
+          .map((it, idx) => {
+            const cardTone =
+              it.tone === 'blue'
+                ? 'border-blue-200 bg-blue-50/40'
+                : it.tone === 'green'
+                ? 'border-emerald-200 bg-emerald-50/40'
+                : 'border-orange-200 bg-orange-50/40';
+            const badgeTone =
+              it.tone === 'blue'
+                ? 'bg-[#dbeafe] text-[#1d4ed8] border-blue-300'
+                : it.tone === 'green'
+                ? 'bg-[#dcfce7] text-[#15803d] border-emerald-300'
+                : 'bg-[#ffedd5] text-[#c2410c] border-orange-300';
+
+            if (it.editable) {
+              const inputId = `adminReasonInput_${idx}`;
+              return `
+                <div class="rounded-xl border ${cardTone} p-3.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${badgeTone}">${it.label}</span>
+                    <span class="font-mono text-xs font-bold text-slate-700">${it.time}</span>
+                  </div>
+                  <textarea
+                    id="${inputId}"
+                    rows="2"
+                    maxlength="300"
+                    placeholder="사유를 입력해 주세요..."
+                    class="w-full text-sm text-slate-800 bg-white border border-slate-300 rounded-lg px-3 py-2 leading-relaxed focus:outline-none focus:ring-2 focus:ring-sky-500 resize-none"
+                  >${escapeHtml(it.reason || '')}</textarea>
+                  <div class="flex justify-end">
+                    <button
+                      type="button"
+                      onclick="saveAdminOvertimeReason('${empId}', '${dateStr}', '${it.targetType}', ${it.targetIndex}, '${inputId}', this)"
+                      class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-all"
+                    >
+                      💾 사유 저장
+                    </button>
+                  </div>
+                </div>
+              `;
+            }
+
+            return `
+              <div class="rounded-xl border ${cardTone} p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${badgeTone}">${it.label}</span>
+                  <span class="font-mono text-xs font-bold text-slate-700">${it.time}</span>
+                </div>
+                <div class="text-sm text-slate-800 bg-white border border-slate-200/80 rounded-lg px-3 py-2 whitespace-pre-wrap leading-relaxed">
+                  ${escapeHtml(it.reason || '')}
+                </div>
               </div>
-              <div class="text-sm text-slate-800 bg-white border border-slate-200/80 rounded-lg px-3 py-2 whitespace-pre-wrap leading-relaxed">
-                ${it.reason ? escapeHtml(it.reason) : '<span class="text-slate-400 text-xs">상담사가 아직 초과 사유를 작성하지 않았습니다.</span>'}
-              </div>
-            </div>
-          `
-          )
+            `;
+          })
           .join('');
       }
 
       const modal = document.getElementById('reasonViewModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+    }
+
+    async function saveAdminOvertimeReason(empId, dateStr, targetType, targetIndex, inputId, btnEl) {
+      const inputEl = document.getElementById(inputId);
+      if (!inputEl) return;
+      const reason = inputEl.value.trim();
+      const origText = btnEl ? btnEl.textContent : '';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '저장 중...';
+      }
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_overtime_reason',
+            date: dateStr,
+            empId,
+            targetType,
+            targetIndex,
+            reason,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || '사유 저장에 실패했습니다.');
+        }
+        if (data.record) {
+          if (!statsRecordsByDate[dateStr]) statsRecordsByDate[dateStr] = {};
+          statsRecordsByDate[dateStr][empId] = data.record;
+        }
+        renderStatsTable();
+        showToast(reason ? '초과 사유가 저장되었습니다.' : '초과 사유가 비워졌습니다.');
+      } catch (err) {
+        showToast(err?.message || '사유 저장 중 오류가 발생했습니다.', true);
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = origText;
+        }
+      }
     }
 
     function closeReasonViewModal() {
