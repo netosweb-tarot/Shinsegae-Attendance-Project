@@ -65,10 +65,16 @@
       color: #0369a1;
       border-color: #bae6fd;
     }
-    /* 식사/휴게 규정 초과 시에만 주황색 배경 표시 (정상 및 출퇴근은 깔끔한 기본 흰색 배경) */
+    /* 식사/휴게/출근/퇴근미타각 규정 초과 시 주황색 배경 표시 */
     .cell-orange {
       background-color: #ffedd5 !important;
       color: #c2410c !important;
+      font-weight: 700;
+    }
+    /* 연장근무(30분 단위) 시 푸른색 배경 표시 */
+    .cell-blue {
+      background-color: #dbeafe !important;
+      color: #1d4ed8 !important;
       font-weight: 700;
     }
     /* 모바일 가로 스크롤바 숨김 유틸 */
@@ -879,10 +885,14 @@
             <strong class="text-slate-700">휴게 규정</strong> 1회 10분 이하
           </span>
         </div>
-        <div class="flex items-center gap-4 font-semibold">
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4 font-semibold">
           <span class="inline-flex items-center gap-1.5 text-orange-800">
             <span class="w-3.5 h-3.5 rounded bg-[#ffedd5] border border-orange-300 inline-block"></span>
-            출근/식사/휴게 초과 (주황색 표시)
+            규정 초과 / 퇴근 미타각 (주황색)
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-blue-800">
+            <span class="w-3.5 h-3.5 rounded bg-[#dbeafe] border border-blue-300 inline-block"></span>
+            연장근무 30분 단위 (푸른색)
           </span>
         </div>
       </div>
@@ -1145,6 +1155,63 @@
       return sec > limitSec ? 'orange' : '';
     }
 
+    function isAutoClockOut(rec, dateStr) {
+      return Boolean(rec && rec.clockInTime && !rec.clockOutTime && dateStr && todayDate && dateStr < todayDate);
+    }
+
+    function formatOvertimeLabel(overtimeMin) {
+      const m = Number(overtimeMin || 0);
+      if (m < 30) return '';
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      if (h > 0 && rem > 0) return `연장 ${h}시간 ${rem}분`;
+      if (h > 0) return `연장 ${h}시간`;
+      return `연장 ${rem}분`;
+    }
+
+    function evalOvertimeWork(clockInTime, clockOutTime, shiftType, isAutoOut) {
+      if (isAutoOut || !clockInTime || !clockOutTime) {
+        return { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
+      }
+      const inSec = timeToSec(clockInTime);
+      const outSec = timeToSec(clockOutTime);
+      if (inSec === null || outSec === null || outSec <= inSec) {
+        return { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
+      }
+      const ceil30 = (s) => Math.ceil(s / 1800) * 1800;
+      const floor30 = (s) => Math.floor(s / 1800) * 1800;
+
+      if (shiftType === '석간') {
+        // 석간조: 13시 이전 정시(30분 단위) 출근 및 22시 기준 30분 단위 연장근무 판정 (기본 9시간 = 540분)
+        const effectiveIn = ceil30(inSec);
+        const effectiveOut = floor30(outSec);
+        const overtimeMin = Math.floor((effectiveOut - effectiveIn - 9 * 3600) / 1800) * 30;
+        if (overtimeMin >= 30) {
+          return {
+            overtimeMin,
+            inOvertime: effectiveIn < 13 * 3600,
+            outOvertime: effectiveOut > 22 * 3600,
+            label: formatOvertimeLabel(overtimeMin),
+          };
+        }
+        return { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
+      } else {
+        // 오전조: 10시 출근 기준 19시 이후 30분 단위 연장근무 판정 (기본 9시간 = 540분)
+        const effectiveIn = Math.max(10 * 3600, ceil30(inSec));
+        const effectiveOut = floor30(outSec);
+        const overtimeMin = Math.floor((effectiveOut - effectiveIn - 9 * 3600) / 1800) * 30;
+        if (overtimeMin >= 30 && outSec >= 19 * 3600 + 1800) {
+          return {
+            overtimeMin,
+            inOvertime: false,
+            outOvertime: true,
+            label: formatOvertimeLabel(overtimeMin),
+          };
+        }
+        return { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
+      }
+    }
+
     function evalMeal(meal) {
       if (!meal || !meal.startTime || !meal.endTime) return '';
       const sec = calcDiffSec(meal.startTime, meal.endTime);
@@ -1161,6 +1228,7 @@
 
     function getStatusClass(status) {
       if (status === 'orange') return 'cell-orange';
+      if (status === 'blue') return 'cell-blue';
       return '';
     }
 
@@ -1397,7 +1465,14 @@
               }
             }
 
-            const inStatus = first ? evalClockIn(rec?.clockInTime, emp.shiftType) : '';
+            const autoOut = first ? isAutoClockOut(rec, d) : false;
+            const displayOutTime = first ? (rec?.clockOutTime || (autoOut ? '23:59:59' : '')) : '';
+            const overtimeInfo = first
+              ? evalOvertimeWork(rec?.clockInTime, displayOutTime, emp.shiftType, autoOut)
+              : { overtimeMin: 0, inOvertime: false, outOvertime: false, label: '' };
+            const rawInStatus = first ? evalClockIn(rec?.clockInTime, emp.shiftType) : '';
+            const inStatus = rawInStatus === 'orange' ? 'orange' : overtimeInfo.inOvertime ? 'blue' : '';
+            const outStatus = autoOut ? 'orange' : overtimeInfo.outOvertime ? 'blue' : '';
             const inReason = first ? (rec?.clockInReason || '') : '';
             const mStatus = meal ? evalMeal(meal) : '';
             const mReason = meal?.reason || '';
@@ -1405,8 +1480,11 @@
             const rReason = rest?.reason || '';
 
             const rowReasonParts = [];
-            if (inStatus === 'orange' || inReason) {
+            if (rawInStatus === 'orange' || inReason) {
               rowReasonParts.push(`[출근] ${inReason || '미작성'}`);
+            }
+            if (autoOut) {
+              rowReasonParts.push('[퇴근] 미타각');
             }
             if (mStatus === 'orange' || mReason) {
               rowReasonParts.push(`[식사] ${mReason || '미작성'}`);
@@ -1420,10 +1498,15 @@
             let dayHasReason = false;
             const dayTipLines = [];
             if (first) {
-              if (inStatus === 'orange' || rec?.clockInReason) {
-                if (inStatus === 'orange') dayHasOvertime = true;
+              if (rawInStatus === 'orange' || rec?.clockInReason) {
+                if (rawInStatus === 'orange') dayHasOvertime = true;
                 if (rec?.clockInReason) dayHasReason = true;
                 dayTipLines.push(`출근: ${rec?.clockInReason || '미작성'}`);
+              }
+              if (autoOut) {
+                dayHasOvertime = true;
+                dayHasReason = true;
+                dayTipLines.push('퇴근: 미타각 (자정 자동 마감 23:59:59)');
               }
               meals.forEach((mItem) => {
                 const ms = evalMeal(mItem);
@@ -1456,7 +1539,10 @@
               inTime: first ? rec?.clockInTime || '' : '',
               inStatus,
               inReason,
-              outTime: first ? rec?.clockOutTime || '' : '',
+              outTime: displayOutTime,
+              outStatus,
+              autoOut,
+              overtimeLabel: overtimeInfo.label,
               mStart: meal?.startTime || '',
               mEnd: meal?.endTime || '',
               mDur: meal?.startTime ? (meal.endTime ? getExactDurationMMSS(meal) : '진행중') : '',
@@ -1508,8 +1594,8 @@
           <td class="border-r border-slate-200 px-2 font-mono text-slate-700">${r.empId}</td>
           <td class="border-r border-slate-200 px-2 font-bold text-slate-900">${r.empName}</td>
           <td class="border-r border-slate-200 px-2 font-mono text-slate-600">${r.workDate}</td>
-          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.inStatus)}">${r.inTime}</td>
-          <td class="border-r border-slate-200 px-2 font-mono text-slate-800">${r.outTime}</td>
+          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.inStatus)}"${r.inStatus === 'blue' ? ` title="${escapeHtml(r.overtimeLabel)}"` : ''}>${r.inTime}</td>
+          <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.outStatus) || 'text-slate-800'}"${r.outStatus === 'blue' ? ` title="${escapeHtml(r.overtimeLabel)}"` : r.autoOut ? ' title="퇴근 미타각 (자정 자동 마감)"' : ''}>${r.outTime}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mStart}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mEnd}</td>
           <td class="border-r border-slate-200 px-2 font-mono ${getStatusClass(r.mStatus)}">${r.mDur}</td>
@@ -1551,6 +1637,9 @@
               inStatus: r.inStatus,
               inReason: r.inReason,
               outTime: r.outTime,
+              outStatus: r.outStatus,
+              autoOut: r.autoOut,
+              overtimeLabel: r.overtimeLabel,
               meals: [],
               rests: [],
             });
@@ -1647,14 +1736,50 @@
                   <div class="border rounded-xl px-3 py-2 flex items-center justify-between ${
                     g.inStatus === 'orange'
                       ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      : g.inStatus === 'blue'
+                      ? 'bg-[#dbeafe] border-blue-300 text-[#1d4ed8] font-bold'
                       : 'bg-slate-50 border-slate-200/80'
                   }">
-                    <span class="${g.inStatus === 'orange' ? 'text-[#c2410c] font-bold' : 'text-slate-500 font-semibold'}">출근</span>
-                    <span class="font-mono font-bold ${g.inStatus === 'orange' ? 'text-[#c2410c]' : 'text-slate-800'}">${g.inTime || '-'}${g.inStatus === 'orange' ? ' 초과' : ''}</span>
+                    <span class="${
+                      g.inStatus === 'orange'
+                        ? 'text-[#c2410c] font-bold'
+                        : g.inStatus === 'blue'
+                        ? 'text-[#1d4ed8] font-bold'
+                        : 'text-slate-500 font-semibold'
+                    }">출근</span>
+                    <span class="font-mono font-bold ${
+                      g.inStatus === 'orange'
+                        ? 'text-[#c2410c]'
+                        : g.inStatus === 'blue'
+                        ? 'text-[#1d4ed8]'
+                        : 'text-slate-800'
+                    }">${g.inTime || '-'}${
+                      g.inStatus === 'orange' ? ' 초과' : g.inStatus === 'blue' && g.overtimeLabel ? ` (${g.overtimeLabel})` : ''
+                    }</span>
                   </div>
-                  <div class="bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between">
-                    <span class="text-slate-500 font-semibold">퇴근</span>
-                    <span class="font-mono font-bold text-slate-800">${g.outTime || '-'}</span>
+                  <div class="border rounded-xl px-3 py-2 flex items-center justify-between ${
+                    g.outStatus === 'orange'
+                      ? 'bg-[#ffedd5] border-orange-300 text-[#c2410c] font-bold'
+                      : g.outStatus === 'blue'
+                      ? 'bg-[#dbeafe] border-blue-300 text-[#1d4ed8] font-bold'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }">
+                    <span class="${
+                      g.outStatus === 'orange'
+                        ? 'text-[#c2410c] font-bold'
+                        : g.outStatus === 'blue'
+                        ? 'text-[#1d4ed8] font-bold'
+                        : 'text-slate-500 font-semibold'
+                    }">퇴근</span>
+                    <span class="font-mono font-bold ${
+                      g.outStatus === 'orange'
+                        ? 'text-[#c2410c]'
+                        : g.outStatus === 'blue'
+                        ? 'text-[#1d4ed8]'
+                        : 'text-slate-800'
+                    }">${g.outTime || '-'}${
+                      g.autoOut ? ' 미타각' : g.outStatus === 'blue' && g.overtimeLabel ? ` (${g.overtimeLabel})` : ''
+                    }</span>
                   </div>
                 </div>
                 ${inReasonHtml}
@@ -1700,6 +1825,13 @@
           label: '출근 초과',
           time: rec.clockInTime || '-',
           reason: rec.clockInReason || '',
+        });
+      }
+      if (isAutoClockOut(rec, dateStr)) {
+        items.push({
+          label: '퇴근 미타각',
+          time: '23:59:59 (자정 자동 마감)',
+          reason: '퇴근 버튼을 누르지 않아 자정 기준으로 자동 마감되었습니다. [수정] 버튼에서 실제 퇴근 시간을 입력할 수 있습니다.',
         });
       }
       const meals = Array.isArray(rec.meals) ? rec.meals : [];
@@ -1828,6 +1960,9 @@
           if (isFirst && (firstRow.inStatus === 'orange' || firstRow.inReason)) {
             reasonParts.push(`[출근] ${firstRow.inReason || '미작성'}`);
           }
+          if (isFirst && firstRow.autoOut) {
+            reasonParts.push('[퇴근] 미타각');
+          }
           if (m && (m.mStatus === 'orange' || m.mReason)) {
             reasonParts.push(`[식사] ${m.mReason || '미작성'}`);
           }
@@ -1843,6 +1978,8 @@
             inTime: isFirst ? firstRow.inTime : '',
             inStatus: isFirst ? firstRow.inStatus : '',
             outTime: isFirst ? firstRow.outTime : '',
+            outStatus: isFirst ? firstRow.outStatus : '',
+            autoOut: isFirst ? Boolean(firstRow.autoOut) : false,
             mStart: m ? m.mStart : '',
             mEnd: m ? m.mEnd : '',
             mDur: m ? m.mDur : '',
@@ -2184,13 +2321,20 @@
           }
         }
 
-        // 보고서 초과 강조: #FCE4D6 배경 + 10pt Bold 검정 글자 (참고 양식과 동일)
+        // 보고서 강조: 초과/미타각(#FCE4D6), 연장근무(#DBEAFE) + 10pt Bold 검정 글자
         const applyReportStatusStyle = (cell, status) => {
           if (status === 'orange') {
             cell.fill = {
               type: 'pattern',
               pattern: 'solid',
               fgColor: { argb: 'FFFCE4D6' },
+            };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF000000' } };
+          } else if (status === 'blue') {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFDBEAFE' },
             };
             cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF000000' } };
           }
@@ -2214,7 +2358,7 @@
             right: { style: 'thin', color: { argb: 'FF000000' } },
           };
 
-          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]');
           row.height = calcExcelRowHeight(reasonTextForExcel, 46, 22, 16.5);
           row.values = [
             r.empId || '',
@@ -2243,6 +2387,7 @@
           }
 
           applyReportStatusStyle(row.getCell(4), r.inStatus);
+          applyReportStatusStyle(row.getCell(5), r.outStatus);
           applyReportStatusStyle(row.getCell(6), r.mStatus);
           applyReportStatusStyle(row.getCell(7), r.mStatus);
           applyReportStatusStyle(row.getCell(8), r.mStatus);
@@ -2378,6 +2523,13 @@
               fgColor: { argb: 'FFFCE4D6' },
             };
             cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+          } else if (status === 'blue') {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFDBEAFE' },
+            };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1D4ED8' } };
           }
         };
 
@@ -2390,7 +2542,7 @@
             return;
           }
 
-          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
+          const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]');
           row.height = calcExcelRowHeight(reasonTextForExcel, 34, 22, 16.5);
           row.values = [
             r.empId || '',
@@ -2420,6 +2572,7 @@
           }
 
           applyStatusStyle(row.getCell(4), r.inStatus);
+          applyStatusStyle(row.getCell(5), r.outStatus);
           applyStatusStyle(row.getCell(6), r.mStatus);
           applyStatusStyle(row.getCell(7), r.mStatus);
           applyStatusStyle(row.getCell(8), r.mStatus);
@@ -2469,11 +2622,12 @@
           ]
             .filter(Boolean)
             .join(' ');
-          const reasonHtml = esc(String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]')).replace(
+          const reasonHtml = esc(String(r.rowReasonSummary || '').replace(/ \/ \[(출근|퇴근|식사|휴게)\]/g, '\n[$1]')).replace(
             /\n/g,
             '<br/>'
           );
-          const inCls = r.inStatus === 'orange' ? 'over-cell' : '';
+          const inCls = r.inStatus === 'orange' ? 'over-cell' : r.inStatus === 'blue' ? 'overtime-blue-cell' : '';
+          const outCls = r.outStatus === 'orange' ? 'over-cell' : r.outStatus === 'blue' ? 'overtime-blue-cell' : '';
           const mCls = r.mStatus === 'orange' ? 'over-cell' : '';
           const rCls = r.rStatus === 'orange' ? 'over-cell' : '';
 
@@ -2482,7 +2636,7 @@
             <td>${esc(r.empName)}</td>
             <td>${esc(r.workDate)}</td>
             <td class="${inCls}">${esc(r.inTime)}</td>
-            <td>${esc(r.outTime)}</td>
+            <td class="${outCls}">${esc(r.outTime)}</td>
             <td class="${mCls}">${esc(r.mStart)}</td>
             <td class="${mCls}">${esc(r.mEnd)}</td>
             <td class="${mCls}">${esc(r.mDur)}</td>
@@ -2581,6 +2735,13 @@
             }
             .ssg-pdf-table tr.data-row td.over-cell {
               background-color: #FCE4D6;
+              font-weight: 700;
+              color: #000000;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .ssg-pdf-table tr.data-row td.overtime-blue-cell {
+              background-color: #DBEAFE;
               font-weight: 700;
               color: #000000;
               -webkit-print-color-adjust: exact;
