@@ -439,6 +439,30 @@ async function verifyAdminPin(pin) {
 }
 
 // 상담사별 독립 키(ssg_att:emp_daily:{date}:{empId}) 사용으로 동시 타각 시 타인 데이터 덮어쓰기(Race Condition) 원천 차단
+function detectShiftAdjustmentReason(clockInTime, clockOutTime, shiftType) {
+  if (!clockInTime || !clockOutTime) return '';
+  const toSec = (t) => {
+    const p = String(t).trim().split(':').map(Number);
+    if (p.length < 2 || isNaN(p[0]) || isNaN(p[1])) return null;
+    return p[0] * 3600 + p[1] * 60 + (p[2] || 0);
+  };
+  const inS = toSec(clockInTime);
+  const outS = toSec(clockOutTime);
+  if (inS === null || outS === null || outS <= inS) return '';
+  const effIn = Math.ceil(inS / 1800) * 1800;
+  const effOut = Math.floor((outS + 120) / 1800) * 1800;
+  const stdIn = shiftType === '석간' ? 13 * 3600 : 10 * 3600;
+  if (effIn === stdIn) return '';
+  if (shiftType !== '석간' && effIn < 10 * 3600) return '';
+  if (effOut - effIn !== 9 * 3600) return '';
+  const fmtSlot = (s) => {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return m > 0 ? `${h}시 ${m}분` : `${h}시`;
+  };
+  return `근무시간 조정 (${fmtSlot(effIn)} ~ ${fmtSlot(effOut)})`;
+}
+
 function empDailyKey(dateStr, empId) {
   return `ssg_att:emp_daily:${dateStr}:${empId}`;
 }
@@ -715,6 +739,8 @@ export default async function handler(req, res) {
       });
 
       let offset = legacyKeys.length;
+      const empById = Object.fromEntries(employees.map((e) => [e.empId, e]));
+      const autoSavePromises = [];
       for (const d of dates) {
         for (const emp of employees) {
           const empVal = allValues[offset++];
@@ -726,6 +752,27 @@ export default async function handler(req, res) {
             }
           }
         }
+        // 다음날 이후 과거 기록 중 9시간 근무시간 조정(예: 오전조 11시~20시, 석간조 12시~21시) 자동 사유 보정 및 DB 저장
+        if (d < nowKst.dateStr) {
+          for (const empId of Object.keys(recordsByDate[d] || {})) {
+            const rec = recordsByDate[d][empId];
+            const emp = empById[empId];
+            if (!rec || !emp || rec.shiftAdjustmentApplied) continue;
+            const adjReason = detectShiftAdjustmentReason(rec.clockInTime, rec.clockOutTime, emp.shiftType);
+            if (adjReason) {
+              const updated = {
+                ...rec,
+                clockInReason: adjReason,
+                shiftAdjustmentApplied: true,
+              };
+              recordsByDate[d][empId] = updated;
+              autoSavePromises.push(kvSet(empDailyKey(d, empId), updated));
+            }
+          }
+        }
+      }
+      if (autoSavePromises.length > 0) {
+        await Promise.all(autoSavePromises);
       }
 
       return res.status(200).json({
@@ -1609,6 +1656,68 @@ export default async function handler(req, res) {
         scannedLegacyKeys: legacyKeys.length,
         updatedEmpCount,
         updatedLegacyCount,
+      });
+    }
+
+    // 11. 기존 DB 과거 기록 중 근무시간 조정(9시간 완근) 사유 일괄 자동 보정 (관리자 비밀번호 1441 확인)
+    if (action === 'migrate_shift_adjustments') {
+      const { confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
+      const employees = await getEmployees();
+      const empById = Object.fromEntries(employees.map((e) => [e.empId, e]));
+      const empKeys = await kvScanKeys('ssg_att:emp_daily:*');
+      const legacyKeys = await kvScanKeys('ssg_att:daily:*');
+      const updatedItems = [];
+
+      for (const k of empKeys) {
+        const parts = k.split(':'); // ssg_att:emp_daily:YYYY-MM-DD:empId
+        const d = parts[2] || '';
+        const empId = parts[3] || '';
+        if (!d || d >= nowKst.dateStr) continue;
+        const emp = empById[empId];
+        if (!emp) continue;
+        const rec = await kvGet(k);
+        if (!rec || rec._deleted) continue;
+        const adjReason = detectShiftAdjustmentReason(rec.clockInTime, rec.clockOutTime, emp.shiftType);
+        if (adjReason && (rec.clockInReason !== adjReason || !rec.shiftAdjustmentApplied)) {
+          const prevReason = rec.clockInReason || '';
+          rec.clockInReason = adjReason;
+          rec.shiftAdjustmentApplied = true;
+          await kvSet(k, rec);
+          updatedItems.push({ date: d, empName: emp.name, prevReason, nextReason: adjReason });
+        }
+      }
+
+      for (const k of legacyKeys) {
+        const d = k.split(':')[2] || '';
+        if (!d || d >= nowKst.dateStr) continue;
+        const dayMap = await kvGet(k);
+        if (!dayMap || typeof dayMap !== 'object') continue;
+        let mapChanged = false;
+        for (const empId of Object.keys(dayMap)) {
+          const emp = empById[empId];
+          const rec = dayMap[empId];
+          if (!emp || !rec || rec._deleted) continue;
+          const adjReason = detectShiftAdjustmentReason(rec.clockInTime, rec.clockOutTime, emp.shiftType);
+          if (adjReason && (rec.clockInReason !== adjReason || !rec.shiftAdjustmentApplied)) {
+            const prevReason = rec.clockInReason || '';
+            rec.clockInReason = adjReason;
+            rec.shiftAdjustmentApplied = true;
+            mapChanged = true;
+            updatedItems.push({ date: d, empName: emp.name, prevReason, nextReason: adjReason, legacy: true });
+          }
+        }
+        if (mapChanged) {
+          await kvSet(k, dayMap);
+        }
+      }
+
+      return res.status(200).json({
+        ok: true,
+        updatedCount: updatedItems.length,
+        updatedItems,
       });
     }
 
