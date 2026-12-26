@@ -630,7 +630,7 @@
                 class="flex-1 min-w-0 sm:flex-none border border-slate-300 rounded-xl px-2 sm:px-3 py-2 sm:py-1.5 bg-white font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs text-xs sm:text-sm"
               />
             </div>
-            <div class="grid grid-cols-3 sm:flex gap-2 w-full sm:w-auto">
+            <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onclick="fetchStats()"
@@ -647,7 +647,14 @@
               </button>
               <button
                 type="button"
-                onclick="downloadExcel()"
+                onclick="downloadExcel(true)"
+                class="sm:hidden px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
+              >
+                <span>📄 보고서</span>
+              </button>
+              <button
+                type="button"
+                onclick="downloadExcel(false)"
                 class="sm:hidden px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
               >
                 <span>📥 엑셀</span>
@@ -665,7 +672,15 @@
             </button>
             <button
               type="button"
-              onclick="downloadExcel()"
+              onclick="downloadExcel(true)"
+              class="inline-flex px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
+              title="휴게시간은 10분 초과(미준수) 내역만 추려서 보고서 엑셀로 저장합니다."
+            >
+              <span>📄 보고서</span>
+            </button>
+            <button
+              type="button"
+              onclick="downloadExcel(false)"
               class="inline-flex px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -1584,7 +1599,93 @@
       modal.classList.remove('flex');
     }
 
-    async function downloadExcel() {
+    function buildReportRows(sourceRows) {
+      const result = [];
+      let i = 0;
+      while (i < sourceRows.length) {
+        const cur = sourceRows[i];
+        if (cur.isSeparator) {
+          result.push({ isSeparator: true });
+          i++;
+          continue;
+        }
+        // 같은 상담사 · 같은 날짜의 행 블록을 묶어서 처리
+        const block = [cur];
+        let j = i + 1;
+        while (
+          j < sourceRows.length &&
+          !sourceRows[j].isSeparator &&
+          !sourceRows[j].isFirst
+        ) {
+          block.push(sourceRows[j]);
+          j++;
+        }
+
+        const firstRow = block[0];
+        const meals = block
+          .filter((r) => r.mStart)
+          .map((r) => ({
+            mStart: r.mStart,
+            mEnd: r.mEnd,
+            mDur: r.mDur,
+            mStatus: r.mStatus,
+            mReason: r.mReason,
+          }));
+        // 보고서 모드: 휴게시간은 규정을 못 지킨(초과 = orange) 항목만 포함
+        const overRests = block
+          .filter((r) => r.rStart && r.rStatus === 'orange')
+          .map((r) => ({
+            rStart: r.rStart,
+            rEnd: r.rEnd,
+            rDur: r.rDur,
+            rGap: r.rGap,
+            rStatus: r.rStatus,
+            rReason: r.rReason,
+          }));
+
+        const maxLines = Math.max(1, meals.length, overRests.length);
+        for (let k = 0; k < maxLines; k++) {
+          const isFirst = k === 0;
+          const m = meals[k] || null;
+          const r = overRests[k] || null;
+
+          const reasonParts = [];
+          if (isFirst && (firstRow.inStatus === 'orange' || firstRow.inReason)) {
+            reasonParts.push(`[출근] ${firstRow.inReason || '미작성'}`);
+          }
+          if (m && (m.mStatus === 'orange' || m.mReason)) {
+            reasonParts.push(`[식사] ${m.mReason || '미작성'}`);
+          }
+          if (r && (r.rStatus === 'orange' || r.rReason)) {
+            reasonParts.push(`[휴게] ${r.rReason || '미작성'}`);
+          }
+
+          result.push({
+            isSeparator: false,
+            empId: isFirst ? firstRow.empId : '',
+            empName: isFirst ? firstRow.empName : '',
+            workDate: isFirst ? firstRow.workDate : '',
+            inTime: isFirst ? firstRow.inTime : '',
+            inStatus: isFirst ? firstRow.inStatus : '',
+            outTime: isFirst ? firstRow.outTime : '',
+            mStart: m ? m.mStart : '',
+            mEnd: m ? m.mEnd : '',
+            mDur: m ? m.mDur : '',
+            mStatus: m ? m.mStatus : '',
+            rStart: r ? r.rStart : '',
+            rEnd: r ? r.rEnd : '',
+            rDur: r ? r.rDur : '',
+            rGap: r ? r.rGap : '',
+            rStatus: r ? r.rStatus : '',
+            rowReasonSummary: reasonParts.join(' / '),
+          });
+        }
+        i = j;
+      }
+      return result;
+    }
+
+    async function downloadExcel(isReportMode = false) {
       const sDate = document.getElementById('startDateInput').value || todayDate;
       const eDate = document.getElementById('endDateInput').value || sDate;
       const periodText = document.getElementById('statPeriodText').textContent;
@@ -1595,8 +1696,11 @@
         return;
       }
 
+      const exportRows = isReportMode ? buildReportRows(currentTableRows) : currentTableRows;
+      const sheetTitle = isReportMode ? '근태 관리 보고서' : '근태 관리 통계';
+
       const workbook = new ExcelJS.Workbook();
-      const sheet = workbook.addWorksheet('근태 관리 통계', {
+      const sheet = workbook.addWorksheet(sheetTitle, {
         views: [{ showGridLines: true }],
       });
 
@@ -1633,7 +1737,7 @@
 
       sheet.mergeCells('A1:M1');
       const titleCell = sheet.getCell('A1');
-      titleCell.value = '근태 관리 통계';
+      titleCell.value = sheetTitle;
       titleCell.font = { name: '맑은 고딕', size: 16, bold: true, color: { argb: 'FF0F172A' } };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
       sheet.getRow(1).height = 32;
@@ -1720,7 +1824,7 @@
         }
       };
 
-      currentTableRows.forEach((r, idx) => {
+      exportRows.forEach((r, idx) => {
         const rowIndex = 8 + idx;
         const row = sheet.getRow(rowIndex);
 
@@ -1774,7 +1878,9 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `신세계_주차통합센터_근태관리_${sDate}_${eDate}.xlsx`;
+      a.download = isReportMode
+        ? `신세계_주차통합센터_근태보고서_${sDate}_${eDate}.xlsx`
+        : `신세계_주차통합센터_근태관리_${sDate}_${eDate}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
