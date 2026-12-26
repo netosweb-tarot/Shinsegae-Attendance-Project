@@ -2183,30 +2183,32 @@
           applyReportStatusStyle(row.getCell(11), r.rStatus);
         });
 
-        // 하단 결재방 이미지가 등록되어 있으면 표 우측 정렬(전체 폭의 약 58%)로 배치
+        // 하단 결재방 이미지가 등록되어 있으면 G열~L열 끝선 맞춤(우측 정렬, 원본 비율 유지)으로 배치
         const approvalImg = getReportApprovalImg();
         if (approvalImg) {
           const match = approvalImg.match(/^data:image\/(png|jpeg|jpg);base64,/i);
           const ext = match && /jpe?g/i.test(match[1]) ? 'jpeg' : 'png';
           const dims = await loadImageDimensions(approvalImg);
-          const targetW = 740;
-          const targetH = Math.max(40, Math.round(targetW * (dims.height / Math.max(1, dims.width))));
           const imgId = workbook.addImage({
             base64: approvalImg,
             extension: ext,
           });
           const endsWithSep = exportRows.length > 0 && Boolean(exportRows[exportRows.length - 1].isSeparator);
           const startRowZeroBased = 7 + exportRows.length - (endsWithSep ? 1 : 0); // 표 아래 1줄 여백
-          sheet.addImage(imgId, {
-            tl: { col: 6, row: startRowZeroBased },
-            ext: { width: targetW, height: targetH },
-          });
-          // 인쇄 영역에 이미지 하단까지 포함되도록 빈 행 확보
-          const extraRows = Math.ceil(targetH / 20) + 2;
+          // G~L열 합계 너비(102문자 ≈ 612pt) 기준으로 원본 종횡비에 맞는 행 수 계산
+          const spanWidthPt = 612;
+          const desiredHeightPt = Math.max(36, spanWidthPt * (dims.height / Math.max(1, dims.width)));
+          const spacerRowPt = 18;
+          const rowSpan = desiredHeightPt / spacerRowPt;
+          const extraRows = Math.ceil(rowSpan) + 2;
           for (let k = 0; k < extraRows; k++) {
             const spacer = sheet.getRow(startRowZeroBased + 1 + k);
-            spacer.height = 18;
+            spacer.height = spacerRowPt;
           }
+          sheet.addImage(imgId, {
+            tl: { col: 6, row: startRowZeroBased },
+            br: { col: 12, row: startRowZeroBased + rowSpan },
+          });
         }
       } else {
         const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
