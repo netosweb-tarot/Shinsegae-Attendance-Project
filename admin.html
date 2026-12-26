@@ -701,8 +701,16 @@
           </h1>
         </div>
 
-        <!-- 상단 4개 탭 네비게이션 (모바일 2x2 그리드, PC 가로 정렬) -->
+        <!-- 상단 탭 네비게이션 (모바일 그리드, PC 가로 정렬) -->
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onclick="openMonthlyReportsModal()"
+            class="col-span-2 sm:col-span-1 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 transition-all text-center shadow-2xs"
+            title="월별 근태 현황 PDF 및 엑셀 파일을 업로드하고 열람합니다."
+          >
+            📁 근태 현황
+          </button>
           <button
             id="tabBtnStats"
             type="button"
@@ -802,13 +810,6 @@
               </button>
               <button
                 type="button"
-                onclick="openMonthlyReportsModal()"
-                class="sm:hidden px-2.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
-              >
-                <span>📊 근태현황</span>
-              </button>
-              <button
-                type="button"
                 onclick="downloadExcel(false)"
                 class="sm:hidden px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all inline-flex items-center justify-center gap-1"
               >
@@ -832,14 +833,6 @@
               title="휴게시간은 10분 초과(미준수) 내역만 추려서 엑셀 또는 PDF 보고서로 저장합니다."
             >
               <span>📄 보고서</span>
-            </button>
-            <button
-              type="button"
-              onclick="openMonthlyReportsModal()"
-              class="inline-flex px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all items-center gap-1.5"
-              title="월별 근태 현황 PDF 및 엑셀 파일을 업로드하고 열람합니다."
-            >
-              <span>📊 근태 현황</span>
             </button>
             <button
               type="button"
