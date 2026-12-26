@@ -1599,6 +1599,25 @@
       modal.classList.remove('flex');
     }
 
+    function calcExcelRowHeight(text, colWidth, baseHeight = 22, lineHeight = 16.5) {
+      const str = String(text || '');
+      if (!str.trim()) return baseHeight;
+      const effectiveCols = Math.max(10, colWidth - 2);
+      let totalLines = 0;
+      for (const rawLine of str.split(/\r?\n/)) {
+        if (!rawLine) {
+          totalLines += 1;
+          continue;
+        }
+        let units = 0;
+        for (const ch of rawLine) {
+          units += /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF\u3000-\u9FFF\uFF00-\uFFEF]/.test(ch) ? 2.0 : 1.05;
+        }
+        totalLines += Math.max(1, Math.ceil(units / effectiveCols));
+      }
+      return Math.max(baseHeight, Math.ceil(totalLines * lineHeight + 8));
+    }
+
     function buildReportRows(sourceRows) {
       const result = [];
       let i = 0;
@@ -1721,7 +1740,7 @@
             { key: 'c9', width: 12 }, // I: 휴게 시작
             { key: 'c10', width: 12 }, // J: 휴게 끝
             { key: 'c11', width: 10 }, // K: 휴게 시간
-            { key: 'c12', width: 28 }, // L: 초과 사유
+            { key: 'c12', width: 34 }, // L: 초과 사유
           ]
         : [
             { key: 'c1', width: 14 }, // A: 상담사ID
@@ -1736,7 +1755,7 @@
             { key: 'c10', width: 12 }, // J: 휴게 끝
             { key: 'c11', width: 10 }, // K: 휴게 시간
             { key: 'c12', width: 14 }, // L: 휴게간격
-            { key: 'c13', width: 28 }, // M: 초과 사유
+            { key: 'c13', width: 34 }, // M: 초과 사유
           ];
 
       const baseFont = { name: '맑은 고딕', size: 10, bold: false, color: { argb: 'FF1E293B' } };
@@ -1875,7 +1894,8 @@
           return;
         }
 
-        row.height = 22;
+        const reasonTextForExcel = String(r.rowReasonSummary || '').replace(/ \/ \[(출근|식사|휴게)\]/g, '\n[$1]');
+        row.height = calcExcelRowHeight(reasonTextForExcel, 34, 22, 16.5);
         row.values = isReportMode
           ? [
               r.empId || '',
@@ -1889,7 +1909,7 @@
               r.rStart || '',
               r.rEnd || '',
               r.rDur || '',
-              r.rowReasonSummary || '',
+              reasonTextForExcel,
             ]
           : [
               r.empId || '',
@@ -1904,7 +1924,7 @@
               r.rEnd || '',
               r.rDur || '',
               r.rGap || '',
-              r.rowReasonSummary || '',
+              reasonTextForExcel,
             ];
 
         for (let c = 1; c <= totalCols; c++) {
@@ -4006,7 +4026,7 @@
         sc.value = activeInterviewSummary.content;
         sc.font = { name: '맑은 고딕', size: 10, color: { argb: 'FF1E293B' } };
         sc.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
-        sheet.getRow(4).height = 48;
+        sheet.getRow(4).height = calcExcelRowHeight(activeInterviewSummary.content, 110, 32, 16.5);
         startRowIdx = 6;
       }
 
@@ -4030,6 +4050,10 @@
         const row = sheet.getRow(startRowIdx + 1 + i);
         const attNames = Array.isArray(log.attachments) ? log.attachments.map((a) => a.name).join(', ') : '';
         row.values = [log.date || '', log.content || '', attNames, log.updatedAt || log.createdAt || ''];
+        row.height = Math.max(
+          calcExcelRowHeight(log.content || '', 56, 24, 16.5),
+          calcExcelRowHeight(attNames, 26, 24, 16.5)
+        );
         for (let c = 1; c <= 4; c++) {
           const cell = row.getCell(c);
           cell.font = { name: '맑은 고딕', size: 10, color: { argb: 'FF1E293B' } };
