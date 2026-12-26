@@ -79,6 +79,15 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+    .html2pdf__overlay,
+    .html2pdf__container {
+      left: 0 !important;
+      top: 0 !important;
+      right: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 754px !important;
+    }
   </style>
 </head>
 <body class="text-slate-800 min-h-screen flex flex-col items-center py-3 sm:py-8 px-2.5 sm:px-4 overflow-x-hidden">
@@ -2434,8 +2443,15 @@
                 backgroundColor: '#ffffff',
                 scrollX: 0,
                 scrollY: 0,
+                x: 0,
+                y: 0,
                 width: 754,
                 windowWidth: 754,
+                onclone: (clonedDoc) => {
+                  clonedDoc.documentElement.style.cssText = 'margin:0;padding:0;width:754px;background:#fff;';
+                  clonedDoc.body.className = '';
+                  clonedDoc.body.style.cssText = 'margin:0;padding:0;width:754px;background:#fff;display:block;';
+                },
               },
               jsPDF: {
                 unit: 'mm',
