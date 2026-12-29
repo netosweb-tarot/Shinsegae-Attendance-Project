@@ -1540,9 +1540,11 @@
       } catch {}
     }
 
-    // 5초마다 서버의 최신 출퇴근/식사/휴게 상태 동기화
-    setInterval(async () => {
-      if (isPunching || isBindingSeat) return;
+    // 백그라운드 상태 동기화 (3분 주기 + 화면 비활성 시 일시 중지, Upstash 월간 요청량 97% 절감)
+    let lastBgSyncAt = Date.now();
+    async function runBackgroundSync() {
+      if (isPunching || isBindingSeat || document.hidden) return;
+      lastBgSyncAt = Date.now();
       const myEpoch = syncEpoch;
       try {
         const resp = await fetch('/api/attendance', {
@@ -1575,7 +1577,13 @@
       } catch {
         // ignore background sync error
       }
-    }, 5000);
+    }
+    setInterval(runBackgroundSync, 180000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && Date.now() - lastBgSyncAt >= 30000) {
+        runBackgroundSync();
+      }
+    });
 
     // 출근 / 퇴근 / 휴식 / 식사 클릭 처리 (미설정 시 설정 화면으로 자동 이동)
     async function handlePunch(punchType) {

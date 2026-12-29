@@ -132,7 +132,8 @@ async function kvGet(key) {
       body: JSON.stringify(['GET', key]),
     });
     if (!resp.ok) {
-      throw new Error(`Upstash GET error (${resp.status})`);
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Upstash GET error (${resp.status})${errText ? ': ' + errText.slice(0, 160) : ''}`);
     }
     const data = await resp.json();
     if (data.result === null || data.result === undefined) return null;
@@ -163,7 +164,8 @@ async function kvSet(key, value) {
       body: JSON.stringify(['SET', key, serialized]),
     });
     if (!resp.ok) {
-      throw new Error(`Upstash SET error (${resp.status})`);
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Upstash SET error (${resp.status})${errText ? ': ' + errText.slice(0, 160) : ''}`);
     }
     return true;
   }
@@ -187,7 +189,8 @@ async function kvMGet(keys) {
       body: JSON.stringify(['MGET', ...keys]),
     });
     if (!resp.ok) {
-      throw new Error(`Upstash MGET error (${resp.status})`);
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Upstash MGET error (${resp.status})${errText ? ': ' + errText.slice(0, 160) : ''}`);
     }
     const data = await resp.json();
     const list = Array.isArray(data.result) ? data.result : [];
@@ -220,7 +223,8 @@ async function kvDel(key) {
       body: JSON.stringify(['DEL', key]),
     });
     if (!resp.ok) {
-      throw new Error(`Upstash DEL error (${resp.status})`);
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Upstash DEL error (${resp.status})${errText ? ': ' + errText.slice(0, 160) : ''}`);
     }
     return true;
   }
@@ -879,13 +883,30 @@ export default async function handler(req, res) {
 
     if (action === 'save_employee') {
       const { employee, originalEmpId, lookupBySeat } = body;
-      if (!employee || !employee.name || !employee.seatNo) {
-        return res.status(400).json({ error: '이름과 자리번호는 필수 입력 항목입니다.' });
+      const seatNoStr = String(employee?.seatNo || '').trim();
+      if (!employee || !employee.name) {
+        return res.status(400).json({ error: '이름은 필수 입력 항목입니다.' });
       }
 
       const employees = await getEmployees();
-      const seatNoStr = String(employee.seatNo).trim();
-      const existingBySeat = employees.find((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr);
+      const targetPrev = originalEmpId ? employees.find((e) => e.empId === originalEmpId) : null;
+      const isEditingResigned = Boolean(targetPrev && !isActiveEmp(targetPrev));
+      if (!isEditingResigned && !seatNoStr) {
+        return res.status(400).json({ error: '재직 상담사의 자리번호는 필수 입력 항목입니다.' });
+      }
+      const existingBySeat = seatNoStr
+        ? employees.find((e) => isActiveEmp(e) && String(e.seatNo) === seatNoStr)
+        : null;
+      if (!lookupBySeat && !isEditingResigned && seatNoStr) {
+        const seatConflict = employees.find(
+          (e) => isActiveEmp(e) && e.empId !== originalEmpId && String(e.seatNo) === seatNoStr
+        );
+        if (seatConflict) {
+          return res.status(409).json({
+            error: `자리 No. ${seatNoStr}은(는) 이미 재직 중인 ${seatConflict.name} 상담사가 사용 중입니다.`,
+          });
+        }
+      }
 
       if (lookupBySeat) {
         // 자리번호 기준으로 기존 재직 상담사 정보를 업데이트하거나 새로 추가
@@ -977,6 +998,7 @@ export default async function handler(req, res) {
         ...employees[idx],
         status: 'RESIGNED',
         resignedAt: nowKst.dateStr,
+        seatNo: '',
         lockToken: '',
         lockedAt: '',
       };
@@ -1008,7 +1030,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'restore_employee') {
-      const { empId, confirmPin } = body;
+      const { empId, seatNo, confirmPin } = body;
       if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
         return res.status(401).json({ error: '복귀 처리 비밀번호가 일치하지 않습니다.' });
       }
@@ -1019,18 +1041,23 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
       }
       const target = employees[idx];
+      const nextSeatNo = String(seatNo ?? target.seatNo ?? '').trim();
+      if (!nextSeatNo) {
+        return res.status(400).json({ error: '복귀 시 부여할 자리번호(No.)를 입력해 주세요.' });
+      }
       const conflict = employees.find(
-        (e) => e.empId !== targetEmpId && isActiveEmp(e) && String(e.seatNo) === String(target.seatNo)
+        (e) => e.empId !== targetEmpId && isActiveEmp(e) && String(e.seatNo) === nextSeatNo
       );
       if (conflict) {
         return res.status(409).json({
-          error: `현재 재직 중인 ${conflict.name} 상담사가 No. ${target.seatNo} 자리를 사용 중입니다. 먼저 해당 상담사를 퇴사 처리하거나 자리번호를 변경해 주세요.`,
+          error: `현재 재직 중인 ${conflict.name} 상담사가 No. ${nextSeatNo} 자리를 사용 중입니다. 다른 자리번호를 입력하거나 먼저 해당 상담사의 자리를 변경해 주세요.`,
         });
       }
       employees[idx] = {
         ...target,
         status: 'ACTIVE',
         resignedAt: '',
+        seatNo: nextSeatNo,
         lockToken: '',
         lockedAt: '',
       };
