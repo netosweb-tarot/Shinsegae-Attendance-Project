@@ -1064,7 +1064,8 @@
       </div>
       <iframe
         id="monitorFrame"
-        src="/?monitor=true"
+        src="about:blank"
+        data-src="/?monitor=true"
         class="w-full h-[380px] sm:h-[640px] border border-slate-200/90 rounded-2xl bg-slate-50/50"
       ></iframe>
     </div>
@@ -1297,6 +1298,19 @@
       if (isEmps) renderEmpManageTable();
       if (isStats) fetchStats();
       if (isWishes) fetchWishes();
+
+      // 모니터링 탭을 실제로 보고 있을 때만 iframe을 로드하고, 다른 탭으로 이동 시 언로드해 불필요한 서버 요청 완전 차단
+      const monitorFrame = document.getElementById('monitorFrame');
+      if (monitorFrame) {
+        const targetSrc = monitorFrame.getAttribute('data-src') || '/?monitor=true';
+        if (isMonitor) {
+          if (!monitorFrame.src || monitorFrame.src === 'about:blank') {
+            monitorFrame.src = targetSrc;
+          }
+        } else if (monitorFrame.src && monitorFrame.src !== 'about:blank') {
+          monitorFrame.src = 'about:blank';
+        }
+      }
     }
 
     function isResignedEmp(emp) {

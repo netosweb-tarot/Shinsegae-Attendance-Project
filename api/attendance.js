@@ -703,6 +703,7 @@ export default async function handler(req, res) {
         buildId: SERVER_BUILD_ID,
         record,
         daily: updatedDaily,
+        serverDate: targetDate,
         serverTime: timeStr,
       });
     }
