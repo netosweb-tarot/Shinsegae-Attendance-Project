@@ -1274,40 +1274,24 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: '상담사 정보를 찾을 수 없습니다.' });
       }
 
-      const [empKeys, legacyKeys] = await Promise.all([
-        kvScanKeys(`ssg_att:emp_daily:*:${targetEmpId}`),
-        kvScanKeys('ssg_att:daily:*'),
-      ]);
-
-      const pastEmpKeys = empKeys.filter((k) => {
-        const d = k.split(':')[2] || '';
-        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < nowKst.dateStr;
-      });
-      const pastLegacyKeys = legacyKeys.filter((k) => {
-        const d = k.split(':')[2] || '';
-        return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < nowKst.dateStr;
-      });
-
-      const allKeys = [...pastLegacyKeys, ...pastEmpKeys];
-      const allVals = allKeys.length > 0 ? await kvMGet(allKeys) : [];
+      // 최근 31일(어제 ~ 31일 전) 키를 단일 MGET 1회로 조회 (SCAN 반복 제거로 Redis 요청 대폭 절감)
+      const [cy, cm, cd] = nowKst.dateStr.split('-').map(Number);
+      const pastDates = [];
+      for (let back = 1; back <= 31; back++) {
+        const dt = new Date(Date.UTC(cy, cm - 1, cd - back));
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(dt.getUTCDate()).padStart(2, '0');
+        pastDates.push(`${y}-${m}-${day}`);
+      }
+      const pastEmpKeys = pastDates.map((d) => empDailyKey(d, targetEmpId));
+      const allVals = pastEmpKeys.length > 0 ? await kvMGet(pastEmpKeys) : [];
 
       const byDate = {};
-      pastLegacyKeys.forEach((k, idx) => {
-        const d = k.split(':')[2];
-        const dayMap = allVals[idx];
-        if (dayMap && typeof dayMap === 'object' && dayMap[targetEmpId] && !dayMap[targetEmpId]._deleted) {
-          byDate[d] = dayMap[targetEmpId];
-        }
-      });
-      pastEmpKeys.forEach((k, idx) => {
-        const d = k.split(':')[2];
-        const val = allVals[pastLegacyKeys.length + idx];
-        if (val !== null && val !== undefined) {
-          if (val._deleted) {
-            delete byDate[d];
-          } else {
-            byDate[d] = val;
-          }
+      pastDates.forEach((d, idx) => {
+        const val = allVals[idx];
+        if (val && !val._deleted) {
+          byDate[d] = val;
         }
       });
 

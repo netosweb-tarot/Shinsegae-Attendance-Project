@@ -1540,7 +1540,7 @@
       } catch {}
     }
 
-    // 백그라운드 상태 동기화 (3분 주기 + 화면 비활성 시 일시 중지, Upstash 월간 요청량 97% 절감)
+    // 백그라운드 상태 동기화 (일반 상담사 PC: 10분 주기 + 비활성 시 중지 / 모니터링 모드: 15초 주기)
     let lastBgSyncAt = Date.now();
     async function runBackgroundSync() {
       if (isPunching || isBindingSeat || document.hidden) return;
@@ -1578,9 +1578,10 @@
         // ignore background sync error
       }
     }
-    setInterval(runBackgroundSync, 180000);
+    setInterval(runBackgroundSync, isMonitorMode ? 15000 : 600000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && Date.now() - lastBgSyncAt >= 30000) {
+      const minGap = isMonitorMode ? 10000 : 120000;
+      if (!document.hidden && Date.now() - lastBgSyncAt >= minGap) {
         runBackgroundSync();
       }
     });
