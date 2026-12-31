@@ -1452,9 +1452,13 @@
         : '전체';
       document.getElementById('statWorkerText').textContent = `작업자 : ${workerName}`;
 
+      // 전체 조회 시: 재직자 먼저 배치하고, 조회 기간 내 실제 근태 기록이 있는 퇴사자도 자동 포함 (보고서용 임시 복귀 불필요)
       const targetEmps =
         selectedFilterEmpId === 'ALL'
-          ? employees.filter((e) => !isResignedEmp(e))
+          ? [
+              ...employees.filter((e) => !isResignedEmp(e)),
+              ...employees.filter((e) => isResignedEmp(e)),
+            ]
           : employees.filter((e) => e.empId === selectedFilterEmpId);
 
       // 참고 PDF와 동일하게 과거일 -> 최신일(오름차순) 정렬 (예: 2026-10-01 -> 2026-10-02 -> ...)
@@ -4090,19 +4094,16 @@
 
     function restoreEmployee(empId, name, seatNo) {
       const inputSeat = prompt(
-        `${name} (${empId}) 상담사 복귀 시 부여할 자리번호(No.)를 입력해 주세요. (예: 2001)`,
-        seatNo || ''
+        `${name} (${empId}) 상담사 복귀 시 부여할 자리번호(No.)를 입력해 주세요. (예: 2001)\n※ 자리번호가 아직 없거나 기존 자리와 겹치면 빈칸으로 확인해 '자리 미배정' 상태로 복귀할 수 있습니다.`,
+        ''
       );
       if (inputSeat === null) return;
       const nextSeatNo = String(inputSeat).trim();
-      if (!nextSeatNo) {
-        showToast('복귀할 자리번호(No.)를 입력해 주세요.', true);
-        return;
-      }
+      const seatLabel = nextSeatNo ? `No. ${escapeHtml(nextSeatNo)}` : '자리 미배정 (추후 수정에서 부여)';
 
       openPinConfirmModal(
         '퇴사자 복귀 (재직 전환) 확인',
-        `<strong>${name} (${empId})</strong> 상담사를 <strong>No. ${escapeHtml(nextSeatNo)}</strong> 자리로 재직 복귀합니다.<br/>• 기존 ID와 과거 근태·소원수리·면담일지 기록이 모두 그대로 유지됩니다.<br/>• PC 고정은 미설정 상태로 복귀되므로 해당 PC에서 초기 설정을 진행해 주세요.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
+        `<strong>${name} (${empId})</strong> 상담사를 <strong>${seatLabel}</strong> 상태로 재직 복귀합니다.<br/>• 기존 ID와 과거 근태·소원수리·면담일지 기록이 모두 그대로 유지됩니다.<br/>• 자리번호는 언제든 [수정] 버튼에서 부여·변경할 수 있습니다.<br/>계속하려면 관리자 확인 비밀번호를 입력해 주세요.`,
         async (confirmPin) => {
           try {
             const resp = await fetch('/api/attendance', {
@@ -4127,7 +4128,11 @@
             updateWishBadge();
             renderWishFilterButtons();
             renderAdminWishList();
-            showToast(`${name} 상담사가 No. ${nextSeatNo} 자리로 복귀되었습니다.`);
+            showToast(
+              nextSeatNo
+                ? `${name} 상담사가 No. ${nextSeatNo} 자리로 복귀되었습니다.`
+                : `${name} 상담사가 자리 미배정 상태로 복귀되었습니다.`
+            );
           } catch {
             showToast('복귀 처리 중 서버 오류가 발생했습니다.', true);
           }

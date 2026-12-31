@@ -1042,17 +1042,17 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: '해당 상담사를 찾을 수 없습니다.' });
       }
       const target = employees[idx];
-      const nextSeatNo = String(seatNo ?? target.seatNo ?? '').trim();
-      if (!nextSeatNo) {
-        return res.status(400).json({ error: '복귀 시 부여할 자리번호(No.)를 입력해 주세요.' });
-      }
-      const conflict = employees.find(
-        (e) => e.empId !== targetEmpId && isActiveEmp(e) && String(e.seatNo) === nextSeatNo
-      );
-      if (conflict) {
-        return res.status(409).json({
-          error: `현재 재직 중인 ${conflict.name} 상담사가 No. ${nextSeatNo} 자리를 사용 중입니다. 다른 자리번호를 입력하거나 먼저 해당 상담사의 자리를 변경해 주세요.`,
-        });
+      // 자리번호가 비어 있으면 미배정('') 상태로 복귀 허용 (추후 수정으로 자리번호 부여 가능)
+      const nextSeatNo = String(seatNo ?? '').trim();
+      if (nextSeatNo) {
+        const conflict = employees.find(
+          (e) => e.empId !== targetEmpId && isActiveEmp(e) && String(e.seatNo) === nextSeatNo
+        );
+        if (conflict) {
+          return res.status(409).json({
+            error: `현재 재직 중인 ${conflict.name} 상담사가 No. ${nextSeatNo} 자리를 사용 중입니다. 다른 자리번호를 입력하거나 빈칸(미배정)으로 복귀해 주세요.`,
+          });
+        }
       }
       employees[idx] = {
         ...target,
