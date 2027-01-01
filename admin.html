@@ -3264,17 +3264,27 @@
       });
     }
 
+    let usageQuotaSessionPin = '';
+
     function openUsageQuotaModal() {
-      const modal = document.getElementById('usageQuotaModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      fetchUsageQuotaStats();
+      openPinConfirmModal(
+        '무료 한도 & 사용량 열람 확인',
+        '무료 한도 및 현재 사용량 현황을 열람하려면 관리자 확인 비밀번호를 입력해 주세요.',
+        async (confirmPin) => {
+          usageQuotaSessionPin = confirmPin;
+          const modal = document.getElementById('usageQuotaModal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          await fetchUsageQuotaStats();
+        }
+      );
     }
 
     function closeUsageQuotaModal() {
       const modal = document.getElementById('usageQuotaModal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+      usageQuotaSessionPin = '';
     }
 
     function formatBytesMB(bytes) {
@@ -3300,9 +3310,17 @@
         const resp = await fetch('/api/attendance', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'get_usage_stats' }),
+          body: JSON.stringify({
+            action: 'get_usage_stats',
+            confirmPin: usageQuotaSessionPin,
+          }),
         });
         const data = await resp.json();
+        if (resp.status === 401) {
+          closeUsageQuotaModal();
+          showToast(data.error || '관리자 확인 비밀번호가 일치하지 않습니다.', true);
+          return;
+        }
         if (!resp.ok || !data.ok) {
           throw new Error(data.error || '사용량 조회 실패');
         }

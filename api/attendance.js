@@ -2016,8 +2016,12 @@ export default async function handler(req, res) {
       });
     }
 
-    // 13. 무료 한도 대비 현재 사용량 조회 (Upstash 공식 전체 합산 + 근태 단독 + Vercel Blob 실사용 용량)
+    // 13. 무료 한도 대비 현재 사용량 조회 (관리자 비밀번호 1441 확인 필수)
     if (action === 'get_usage_stats') {
+      const { confirmPin } = body;
+      if (String(confirmPin || '').trim() !== DESTRUCTIVE_ACTION_PIN) {
+        return res.status(401).json({ error: '관리자 확인 비밀번호가 일치하지 않습니다.' });
+      }
       const ym = nowKst.dateStr.slice(0, 7); // YYYY-MM
       const [rawMonthOps, redisUsedBytes, officialStats] = await Promise.all([
         kvGet(`ssg_att:usage:${ym}`),
