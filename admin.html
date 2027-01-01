@@ -632,14 +632,24 @@
       <div id="usageQuotaBody" class="p-5 space-y-4 bg-slate-50/40">
         <div class="text-center py-8 text-xs text-slate-400">사용량 데이터를 불러오는 중입니다...</div>
       </div>
-      <div class="px-5 py-3 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onclick="fetchUsageQuotaStats()"
-          class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all"
-        >
-          🔄 새로고침
-        </button>
+      <div class="px-5 py-3 bg-white border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick="fetchUsageQuotaStats()"
+            class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all"
+          >
+            🔄 새로고침
+          </button>
+          <a
+            href="https://vercel.com/netosweb/shinsegae-attendance-project/stores"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all"
+          >
+            ↗ Vercel Storage (전체 현황)
+          </a>
+        </div>
         <button
           type="button"
           onclick="closeUsageQuotaModal()"
@@ -3348,13 +3358,11 @@
               <span>DB 저장 용량 (전체 합산): <strong class="text-slate-700 font-mono">${formatBytesMB(memUsed)}</strong> / 256 MB</span>
               <span class="font-mono text-slate-400">${memUsed !== null && memUsed !== undefined ? memPct.toFixed(2) + '%' : ''}</span>
             </div>
-            <p class="text-[10px] ${rSourceErr ? 'text-rose-500' : 'text-slate-400'} leading-relaxed">
+            <p class="text-[10px] text-slate-400 leading-relaxed">
               ${
                 isOfficial
                   ? `※ Upstash 공식 전체 합산(근태 + 타로 포함) 수치입니다. (이 중 근태 관리 단독 누적: ${rAppUsed.toLocaleString()}건)`
-                  : rSourceErr
-                  ? `※ Upstash 공식 연동 오류(${escapeHtml(rSourceErr)}) — 근태 단독 집계로 표시 중입니다.`
-                  : '※ Vercel 환경변수(UPSTASH_EMAIL, UPSTASH_API_KEY)를 연결하면 타로 포함 전체 합산 공식 수치로 자동 전환됩니다.'
+                  : '※ 근태 관리 프로그램의 당월 누적 요청량입니다. 타로 프로젝트까지 합산된 전체 공식 수치는 아래 [↗ Vercel Storage]에서 확인하실 수 있습니다.'
               }
             </p>
           </div>
