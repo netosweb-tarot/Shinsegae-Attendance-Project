@@ -164,6 +164,73 @@ async function kvInfoMemory() {
   }
 }
 
+async function fetchUpstashOfficialStats() {
+  const email = String(process.env.UPSTASH_EMAIL || '').trim();
+  const apiKey = String(process.env.UPSTASH_API_KEY || '').trim();
+  if (!email || !apiKey) {
+    return { available: false, error: '' };
+  }
+  const authHeader = `Basic ${Buffer.from(`${email}:${apiKey}`).toString('base64')}`;
+  try {
+    let dbId = String(process.env.UPSTASH_DB_ID || '').trim();
+    let dbName = '';
+    const cfg = getUpstashConfig();
+    let targetHost = '';
+    if (cfg?.url) {
+      try {
+        targetHost = new URL(cfg.url).hostname.toLowerCase();
+      } catch {}
+    }
+
+    if (!dbId) {
+      const listResp = await fetch('https://api.upstash.com/v2/redis/databases', {
+        headers: { Authorization: authHeader },
+      });
+      if (!listResp.ok) {
+        return { available: false, error: `Upstash DB 목록 조회 실패 (${listResp.status})` };
+      }
+      const dbs = await listResp.json();
+      if (!Array.isArray(dbs) || dbs.length === 0) {
+        return { available: false, error: 'Upstash DB를 찾을 수 없습니다.' };
+      }
+      const matched =
+        (targetHost &&
+          dbs.find((d) => String(d?.endpoint || '').toLowerCase() === targetHost)) ||
+        dbs[0];
+      dbId = String(matched?.database_id || '').trim();
+      dbName = String(matched?.database_name || '').trim();
+      if (!dbId) {
+        return { available: false, error: 'Upstash DB ID를 확인하지 못했습니다.' };
+      }
+    }
+
+    const statsResp = await fetch(`https://api.upstash.com/v2/redis/stats/${encodeURIComponent(dbId)}`, {
+      headers: { Authorization: authHeader },
+    });
+    if (!statsResp.ok) {
+      return { available: false, error: `Upstash 통계 조회 실패 (${statsResp.status})` };
+    }
+    const stats = await statsResp.json();
+    const monthlyUsed =
+      typeof stats?.total_monthly_requests === 'number'
+        ? stats.total_monthly_requests
+        : Number(stats?.total_monthly_read_requests || 0) + Number(stats?.total_monthly_write_requests || 0);
+    const currentStorage =
+      typeof stats?.current_storage === 'number' ? stats.current_storage : null;
+
+    return {
+      available: true,
+      dbId,
+      dbName,
+      monthlyUsed,
+      currentStorage,
+      error: '',
+    };
+  } catch (err) {
+    return { available: false, error: err?.message || 'Upstash API 연동 오류' };
+  }
+}
+
 async function kvGet(key) {
   currentReqRedisOps += 1;
   const cfg = getUpstashConfig();
@@ -1949,14 +2016,21 @@ export default async function handler(req, res) {
       });
     }
 
-    // 13. 무료 한도 대비 현재 사용량 조회 (Upstash Redis 월간 요청·메모리 + Vercel Blob 실사용 용량)
+    // 13. 무료 한도 대비 현재 사용량 조회 (Upstash 공식 전체 합산 + 근태 단독 + Vercel Blob 실사용 용량)
     if (action === 'get_usage_stats') {
       const ym = nowKst.dateStr.slice(0, 7); // YYYY-MM
-      const [rawMonthOps, redisUsedBytes] = await Promise.all([
+      const [rawMonthOps, redisUsedBytes, officialStats] = await Promise.all([
         kvGet(`ssg_att:usage:${ym}`),
         kvInfoMemory(),
+        fetchUpstashOfficialStats(),
       ]);
-      const monthRequests = Number(rawMonthOps || 0);
+      const appMonthRequests = Number(rawMonthOps || 0);
+      const isOfficial = Boolean(officialStats?.available);
+      const totalMonthRequests = isOfficial ? Number(officialStats.monthlyUsed || 0) : appMonthRequests;
+      const finalMemUsed =
+        officialStats?.currentStorage !== null && officialStats?.currentStorage !== undefined
+          ? officialStats.currentStorage
+          : redisUsedBytes;
 
       let blobUsedBytes = 0;
       let blobFileCount = 0;
@@ -1994,10 +2068,14 @@ export default async function handler(req, res) {
         month: ym,
         checkedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
         redis: {
+          source: isOfficial ? 'upstash_official' : 'app_only',
+          sourceError: officialStats?.error || '',
+          dbName: officialStats?.dbName || '',
           monthlyLimit: 500000,
-          monthlyUsed: monthRequests,
+          monthlyUsed: totalMonthRequests,
+          appMonthlyUsed: appMonthRequests,
           memoryLimitBytes: 256 * 1024 * 1024,
-          memoryUsedBytes: redisUsedBytes,
+          memoryUsedBytes: finalMemUsed,
         },
         blob: {
           available: blobAvailable,
