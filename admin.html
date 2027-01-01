@@ -619,6 +619,38 @@
     </div>
   </div>
 
+  <!-- 무료 한도 및 현재 사용량 확인 모달 -->
+  <div id="usageQuotaModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4" onclick="if(event.target===this) closeUsageQuotaModal()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200">
+      <div class="header-bright px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">📊 무료 한도 & 현재 사용량</h3>
+          <p id="usageQuotaCheckedAt" class="text-[11px] font-semibold text-slate-500 mt-0.5">실시간 조회 중...</p>
+        </div>
+        <button type="button" onclick="closeUsageQuotaModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-1">✕</button>
+      </div>
+      <div id="usageQuotaBody" class="p-5 space-y-4 bg-slate-50/40">
+        <div class="text-center py-8 text-xs text-slate-400">사용량 데이터를 불러오는 중입니다...</div>
+      </div>
+      <div class="px-5 py-3 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onclick="fetchUsageQuotaStats()"
+          class="px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition-all"
+        >
+          🔄 새로고침
+        </button>
+        <button
+          type="button"
+          onclick="closeUsageQuotaModal()"
+          class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all"
+        >
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 월별 근태 현황 (인사팀 제출용 PDF/엑셀 보관함) 모달 -->
   <div id="monthlyReportsModal" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-2.5 sm:p-4" onclick="if(event.target===this) closeMonthlyReportsModal()">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200">
@@ -707,6 +739,14 @@
             />
             <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-600/80 uppercase">ADMINISTRATION</span>
             <span id="adminVersionBadge" class="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shadow-2xs">v1.3.0</span>
+            <button
+              type="button"
+              onclick="openUsageQuotaModal()"
+              class="px-2.5 py-0.5 rounded-full bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[10px] font-bold transition-all shadow-2xs"
+              title="Upstash Redis 및 Vercel Blob 무료 한도 대비 현재 사용량을 확인합니다."
+            >
+              📊 무료 한도
+            </button>
           </div>
           <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
             신세계 주차통합센터 <span class="text-sky-600 font-bold text-lg sm:text-2xl ml-0.5">관리자</span>
@@ -3206,6 +3246,127 @@
         monthlyReportSessionPin = pin;
         await onAuthorized(pin);
       });
+    }
+
+    function openUsageQuotaModal() {
+      const modal = document.getElementById('usageQuotaModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      fetchUsageQuotaStats();
+    }
+
+    function closeUsageQuotaModal() {
+      const modal = document.getElementById('usageQuotaModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function formatBytesMB(bytes) {
+      if (bytes === null || bytes === undefined || isNaN(bytes)) return '-';
+      const mb = Number(bytes) / (1024 * 1024);
+      if (mb < 0.01 && Number(bytes) > 0) return `${(Number(bytes) / 1024).toFixed(1)} KB`;
+      return `${mb.toFixed(2)} MB`;
+    }
+
+    function getQuotaBarColor(pct) {
+      if (pct >= 85) return 'bg-rose-500';
+      if (pct >= 60) return 'bg-amber-500';
+      return 'bg-emerald-500';
+    }
+
+    async function fetchUsageQuotaStats() {
+      const bodyEl = document.getElementById('usageQuotaBody');
+      const checkedEl = document.getElementById('usageQuotaCheckedAt');
+      if (bodyEl) {
+        bodyEl.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">실시간 사용량을 조회하는 중...</div>';
+      }
+      try {
+        const resp = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get_usage_stats' }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || '사용량 조회 실패');
+        }
+        if (checkedEl) {
+          checkedEl.textContent = `${data.month} 기준 · 조회 시각 ${data.checkedAt}`;
+        }
+
+        const rLimit = Number(data.redis?.monthlyLimit || 500000);
+        const rUsed = Number(data.redis?.monthlyUsed || 0);
+        const rPct = Math.min(100, (rUsed / Math.max(1, rLimit)) * 100);
+        const rRemain = Math.max(0, rLimit - rUsed);
+
+        const memLimit = Number(data.redis?.memoryLimitBytes || 256 * 1024 * 1024);
+        const memUsed = data.redis?.memoryUsedBytes;
+        const memPct = memUsed !== null && memUsed !== undefined ? Math.min(100, (memUsed / memLimit) * 100) : 0;
+
+        const bLimit = Number(data.blob?.storageLimitBytes || 1024 * 1024 * 1024);
+        const bUsed = Number(data.blob?.storageUsedBytes || 0);
+        const bPct = Math.min(100, (bUsed / Math.max(1, bLimit)) * 100);
+        const bCount = Number(data.blob?.fileCount || 0);
+
+        bodyEl.innerHTML = `
+          <!-- 1. Upstash Redis 월간 요청량 -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-900">⚡ Upstash Redis 월간 요청량 (${escapeHtml(data.month)})</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                rPct >= 85 ? 'bg-rose-100 text-rose-700' : rPct >= 60 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+              }">${rPct.toFixed(2)}%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <div class="text-[10px] font-bold text-slate-400">월 무료 한도</div>
+                <div class="font-mono font-extrabold text-slate-800 mt-0.5">${rLimit.toLocaleString()}건</div>
+              </div>
+              <div class="rounded-xl bg-sky-50/70 border border-sky-200/80 px-3 py-2">
+                <div class="text-[10px] font-bold text-sky-600">현재 사용량 (잔여 ${rRemain.toLocaleString()}건)</div>
+                <div class="font-mono font-extrabold text-sky-800 mt-0.5">${rUsed.toLocaleString()}건</div>
+              </div>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all ${getQuotaBarColor(rPct)}" style="width: ${Math.max(rUsed > 0 ? 1.5 : 0, rPct)}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+              <span>DB 저장 용량: <strong class="text-slate-700 font-mono">${formatBytesMB(memUsed)}</strong> / 256 MB</span>
+              <span class="font-mono text-slate-400">${memUsed !== null && memUsed !== undefined ? memPct.toFixed(2) + '%' : ''}</span>
+            </div>
+            <p class="text-[10px] text-slate-400 leading-relaxed">
+              ※ 근태 관리 프로그램의 당월 실시간 누적 요청량입니다. 공유 중인 타로 프로젝트 사용량까지 합산된 전체 수치는 Upstash 콘솔에서 확인 가능합니다.
+            </p>
+          </div>
+
+          <!-- 2. Vercel Blob 스토리지 용량 -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-900">📦 Vercel Blob 파일 저장소 (면담 첨부 · 근태 현황)</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                bPct >= 85 ? 'bg-rose-100 text-rose-700' : bPct >= 60 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+              }">${bPct.toFixed(2)}%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+                <div class="text-[10px] font-bold text-slate-400">무료 저장 한도</div>
+                <div class="font-mono font-extrabold text-slate-800 mt-0.5">1,024 MB (1 GB)</div>
+              </div>
+              <div class="rounded-xl bg-teal-50/70 border border-teal-200/80 px-3 py-2">
+                <div class="text-[10px] font-bold text-teal-700">현재 사용량 (총 ${bCount.toLocaleString()}개 파일)</div>
+                <div class="font-mono font-extrabold text-teal-800 mt-0.5">${data.blob?.available ? formatBytesMB(bUsed) : '미연결'}</div>
+              </div>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all ${getQuotaBarColor(bPct)}" style="width: ${Math.max(bUsed > 0 ? 1.5 : 0, bPct)}%"></div>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="text-center py-8 text-xs text-rose-500 font-bold">사용량 조회 실패: ${escapeHtml(err?.message || '')}</div>`;
+        }
+      }
     }
 
     async function openMonthlyReportsModal() {

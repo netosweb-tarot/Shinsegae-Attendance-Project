@@ -120,7 +120,52 @@ function writeLocalDb(data) {
   }
 }
 
+let currentReqRedisOps = 0;
+
+async function kvIncrBy(key, amount) {
+  const n = Number(amount || 0);
+  if (!n) return;
+  const cfg = getUpstashConfig();
+  if (cfg) {
+    await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['INCRBY', key, n]),
+    });
+    return;
+  }
+  const db = readLocalDb();
+  db[key] = Number(db[key] || 0) + n;
+  writeLocalDb(db);
+}
+
+async function kvInfoMemory() {
+  const cfg = getUpstashConfig();
+  if (!cfg) return null;
+  try {
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['INFO', 'memory']),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const raw = String(data?.result || '');
+    const m = raw.match(/used_memory:(\d+)/);
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function kvGet(key) {
+  currentReqRedisOps += 1;
   const cfg = getUpstashConfig();
   if (cfg) {
     const resp = await fetch(cfg.url, {
@@ -152,6 +197,7 @@ async function kvGet(key) {
 }
 
 async function kvSet(key, value) {
+  currentReqRedisOps += 1;
   const cfg = getUpstashConfig();
   if (cfg) {
     const serialized = typeof value === 'string' ? value : JSON.stringify(value);
@@ -178,6 +224,7 @@ async function kvSet(key, value) {
 
 async function kvMGet(keys) {
   if (!keys || keys.length === 0) return [];
+  currentReqRedisOps += 1;
   const cfg = getUpstashConfig();
   if (cfg) {
     const resp = await fetch(cfg.url, {
@@ -212,6 +259,7 @@ async function kvMGet(keys) {
 }
 
 async function kvDel(key) {
+  currentReqRedisOps += 1;
   const cfg = getUpstashConfig();
   if (cfg) {
     const resp = await fetch(cfg.url, {
@@ -541,10 +589,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  const body = req.body || {};
+  const { action } = body;
+  const nowKst = getKstNow();
+  currentReqRedisOps = 0;
+
   try {
-    const body = req.body || {};
-    const { action } = body;
-    const nowKst = getKstNow();
 
     // 1. 초기 상태 조회 (자리번호 기반 상담사 인식 및 당일 근태 상태)
     if (action === 'init') {
@@ -1899,9 +1949,73 @@ export default async function handler(req, res) {
       });
     }
 
+    // 13. 무료 한도 대비 현재 사용량 조회 (Upstash Redis 월간 요청·메모리 + Vercel Blob 실사용 용량)
+    if (action === 'get_usage_stats') {
+      const ym = nowKst.dateStr.slice(0, 7); // YYYY-MM
+      const [rawMonthOps, redisUsedBytes] = await Promise.all([
+        kvGet(`ssg_att:usage:${ym}`),
+        kvInfoMemory(),
+      ]);
+      const monthRequests = Number(rawMonthOps || 0);
+
+      let blobUsedBytes = 0;
+      let blobFileCount = 0;
+      let blobAvailable = false;
+      try {
+        const blobToken = getBlobToken();
+        const hasOidc = Boolean(
+          process.env.BLOB_STORE_ID || Object.keys(process.env).some((k) => k.endsWith('_STORE_ID'))
+        );
+        if (blobToken || hasOidc) {
+          const { list } = await import('@vercel/blob');
+          let cursor = undefined;
+          let guard = 0;
+          do {
+            const listOpts = { limit: 1000 };
+            if (cursor) listOpts.cursor = cursor;
+            if (blobToken) listOpts.token = blobToken;
+            const page = await list(listOpts);
+            const blobs = Array.isArray(page?.blobs) ? page.blobs : [];
+            for (const b of blobs) {
+              blobUsedBytes += Number(b?.size || 0);
+              blobFileCount += 1;
+            }
+            cursor = page?.hasMore ? page.cursor : undefined;
+            guard++;
+          } while (cursor && guard < 10);
+          blobAvailable = true;
+        }
+      } catch (err) {
+        console.warn('Blob usage list warning:', err?.message || err);
+      }
+
+      return res.status(200).json({
+        ok: true,
+        month: ym,
+        checkedAt: `${nowKst.dateStr} ${nowKst.timeStr}`,
+        redis: {
+          monthlyLimit: 500000,
+          monthlyUsed: monthRequests,
+          memoryLimitBytes: 256 * 1024 * 1024,
+          memoryUsedBytes: redisUsedBytes,
+        },
+        blob: {
+          available: blobAvailable,
+          storageLimitBytes: 1024 * 1024 * 1024,
+          storageUsedBytes: blobUsedBytes,
+          fileCount: blobFileCount,
+        },
+      });
+    }
+
     return res.status(400).json({ error: '지원하지 않는 action입니다.' });
   } catch (err) {
     console.error('Attendance API error:', err);
     return res.status(500).json({ error: err.message || '서버 오류가 발생했습니다.' });
+  } finally {
+    if (action && action !== 'get_usage_stats' && currentReqRedisOps > 0) {
+      const ym = nowKst.dateStr.slice(0, 7);
+      await kvIncrBy(`ssg_att:usage:${ym}`, currentReqRedisOps + 1).catch(() => {});
+    }
   }
 }
