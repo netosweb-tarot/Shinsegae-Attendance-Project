@@ -728,37 +728,51 @@
     
     <!-- 상단 밝은 헤더 카드 -->
     <div class="dashboard-card rounded-2xl sm:rounded-3xl overflow-hidden">
-      <div class="header-bright px-4 py-4 sm:px-8 sm:py-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-5">
-        <div>
-          <div class="inline-flex items-center gap-2 mb-1.5 sm:mb-2">
-            <img
-              src="/shinsegae-logo.png?v=2"
-              alt="SHINSEGAE"
-              class="h-6 sm:h-7 w-auto rounded-md shadow-xs object-contain"
-              onerror="this.style.display='none'"
-            />
-            <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-600/80 uppercase">ADMINISTRATION</span>
-            <span id="adminVersionBadge" class="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shadow-2xs">v1.3.0</span>
+      <div class="header-bright px-4 py-4 sm:px-8 sm:py-5 space-y-3.5 sm:space-y-4">
+        <!-- 1단: 로고·타이틀(좌) + 무료 한도·어플 다운로드(우) -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div class="inline-flex items-center gap-2 mb-1 sm:mb-1.5">
+              <img
+                src="/shinsegae-logo.png?v=2"
+                alt="SHINSEGAE"
+                class="h-6 sm:h-7 w-auto rounded-md shadow-xs object-contain shrink-0"
+                onerror="this.style.display='none'"
+              />
+              <span class="text-[10px] sm:text-xs font-bold tracking-widest text-rose-600/80 uppercase whitespace-nowrap">ADMINISTRATION</span>
+              <span id="adminVersionBadge" class="px-2 py-0.5 rounded-full bg-white/90 border border-slate-200 text-[10px] font-mono font-bold text-slate-500 shadow-2xs whitespace-nowrap shrink-0">v1.3.0</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              신세계 주차통합센터 <span class="text-sky-600 font-bold text-lg sm:text-xl ml-0.5">관리자</span>
+            </h1>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onclick="openUsageQuotaModal()"
-              class="px-2.5 py-0.5 rounded-full bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[10px] font-bold transition-all shadow-2xs"
+              class="px-3.5 py-2 rounded-xl font-bold text-xs bg-white/90 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 transition-all inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap"
               title="Upstash Redis 및 Vercel Blob 무료 한도 대비 현재 사용량을 확인합니다."
             >
-              📊 무료 한도
+              <span>📊 무료 한도</span>
             </button>
+            <a
+              href="/download"
+              download="신세계_근태관리.exe"
+              class="hidden sm:inline-flex px-3.5 py-2 rounded-xl font-bold text-xs bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-all items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap"
+              title="상담사 PC 배포용 실행 파일(신세계_근태관리.exe) 바로 다운로드"
+            >
+              <span>📥 어플 다운로드</span>
+            </a>
           </div>
-          <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-            신세계 주차통합센터 <span class="text-sky-600 font-bold text-lg sm:text-2xl ml-0.5">관리자</span>
-          </h1>
         </div>
 
-        <!-- 상단 탭 네비게이션 (모바일 그리드, PC 가로 정렬) -->
-        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        <!-- 2단: 상단 5개 주요 메뉴 네비게이션 (PC 한 줄 정렬, 모바일 그리드) -->
+        <div class="pt-3 border-t border-slate-200/70 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             type="button"
             onclick="openMonthlyReportsModal()"
-            class="col-span-2 sm:col-span-1 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 transition-all text-center shadow-2xs"
+            class="col-span-2 sm:col-span-1 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 transition-all text-center shadow-2xs whitespace-nowrap"
             title="월별 근태 현황 PDF 및 엑셀 파일을 업로드하고 열람합니다."
           >
             📁 근태 현황
@@ -767,7 +781,7 @@
             id="tabBtnStats"
             type="button"
             onclick="switchTab('stats')"
-            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active text-center"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-active text-center whitespace-nowrap"
           >
             📊 근태 통계
           </button>
@@ -775,7 +789,7 @@
             id="tabBtnEmployees"
             type="button"
             onclick="switchTab('employees')"
-            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center whitespace-nowrap"
           >
             👥 상담사 명단
           </button>
@@ -783,7 +797,7 @@
             id="tabBtnMonitor"
             type="button"
             onclick="switchTab('monitor')"
-            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive text-center whitespace-nowrap"
           >
             🖥️ 모니터링
           </button>
@@ -791,19 +805,11 @@
             id="tabBtnWishes"
             type="button"
             onclick="switchTab('wishes')"
-            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive inline-flex items-center justify-center gap-1.5"
+            class="px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all tab-inactive inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <span>✉️ 소원 수리</span>
             <span id="wishUnreadBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none">0</span>
           </button>
-          <a
-            href="/download"
-            download="신세계_근태관리.exe"
-            class="hidden sm:inline-flex px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-all items-center justify-center gap-1.5 shadow-2xs"
-            title="상담사 PC 배포용 실행 파일(신세계_근태관리.exe) 바로 다운로드"
-          >
-            <span>📥 어플 다운로드</span>
-          </a>
         </div>
       </div>
     </div>
